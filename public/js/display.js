@@ -34,7 +34,6 @@ const messageElement = document.querySelector("#screen-message");
 const fullscreenButton = document.querySelector("#fullscreen-button");
 const changeRoomButton = document.querySelector("#change-room-button");
 const displayRoomPin = document.querySelector("#display-room-pin");
-const displayChurchName = document.querySelector("#display-church-name");
 const displayWardName = document.querySelector("#display-ward-name");
 const displayJoinWard = document.querySelector(".display-join-ward");
 const displayConnectionStatus = document.querySelector("#display-connection-status");
@@ -134,7 +133,6 @@ function applyBranding(branding) {
   if (!branding) return;
   const wardLabel = displayUnitLabel(branding.wardName);
   const hasWard = Boolean(normalizeUnitText(branding.wardName));
-  displayChurchName.textContent = branding.churchName;
   displayWardName.textContent = wardLabel;
   displayWardName.classList.toggle("is-placeholder", !hasWard);
   if (displayJoinWard) {

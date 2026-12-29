@@ -1,5 +1,5 @@
 /* Pulpit Timer service worker — shell cache for installable PWA. */
-const CACHE_VERSION = "pulpit-timer-v12";
+const CACHE_VERSION = "pulpit-timer-v13";
 const PRECACHE = [
   "/",
   "/control",
@@ -16,8 +16,8 @@ const PRECACHE = [
   "/js/pwa.js",
   "/js/icons.js",
   "/js/qrcode.min.js",
-  "/assets/brand/church-logo.png",
-  "/assets/brand/church-logo-phosphor.png",
+  "/assets/brand/mark.svg",
+  "/assets/brand/mark-dark.svg",
   "/assets/brand/apple-touch-icon.png",
   "/assets/brand/icon-192.png",
   "/assets/brand/icon-512.png",

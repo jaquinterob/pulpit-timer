@@ -44,7 +44,6 @@ const DISPLAY_MANIFEST = JSON.parse(
 );
 
 const DEFAULT_BRANDING = {
-  churchName: "La Iglesia de Jesucristo de los Santos de los Últimos Días",
   wardName: "",
   finishThanks: "Agradecemos su discurso.",
   finishDone: "Su tiempo ha terminado.",
@@ -131,7 +130,6 @@ function createLimiter(max, windowMs) {
 function restoreRoom(controlToken, saved) {
   const room = createRoom(controlToken, saved?.theme);
   room.branding = {
-    churchName: DEFAULT_BRANDING.churchName,
     wardName: cleanText(saved?.branding?.wardName, 60),
     finishThanks: cleanText(saved?.branding?.finishThanks, 80) || DEFAULT_BRANDING.finishThanks,
     finishDone: cleanText(saved?.branding?.finishDone, 80) || DEFAULT_BRANDING.finishDone,
@@ -280,7 +278,6 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
         theme: room.theme,
         revision: room.revision,
         wardName: room.branding?.wardName || "",
-        churchName: room.branding?.churchName || "",
         finishThanks: room.branding?.finishThanks || "",
         finishDone: room.branding?.finishDone || "",
         message: room.message || "",
@@ -887,7 +884,6 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
 
       updateRoom(socket, (room) => {
         room.branding = {
-          churchName: DEFAULT_BRANDING.churchName,
           wardName,
           finishThanks,
           finishDone,

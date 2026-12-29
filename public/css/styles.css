@@ -472,17 +472,12 @@ input:focus {
 
 .display-page.display-ward .display-join-brand {
   display: flex;
-  align-items: center;
   gap: 10px;
   margin-bottom: 14px;
 }
 
-.display-page.display-ward .display-join-brand .brand-mark-display {
-  height: 48px;
-}
-
 .display-page.display-ward .display-join-product {
-  margin: 0 0 2px;
+  margin: -0.3em 0 0;
   color: #78716c;
   font-family: Fraunces, Georgia, "Times New Roman", serif;
   font-size: 0.75rem;
@@ -491,6 +486,7 @@ input:focus {
 
 .display-page.display-ward .display-join-ward {
   display: block;
+  margin-bottom: -0.1em;
   color: #57534e;
   font-family: Cinzel, "Times New Roman", serif;
   font-size: clamp(0.72rem, 1.6vw, 0.88rem);
@@ -561,7 +557,6 @@ input:focus {
   left: max(16px, env(safe-area-inset-left));
   right: auto;
   display: flex;
-  align-items: flex-start;
   gap: 12px;
   max-width: min(420px, calc(100% - 32px));
   padding: 0;
@@ -571,19 +566,8 @@ input:focus {
 
 .display-page.display-ward .brand-mark-display {
   width: auto;
-  height: clamp(64px, 10vh, 92px);
+  height: var(--mark);
   object-fit: contain;
-  opacity: 0.95;
-}
-
-.display-page.display-ward .display-church-name {
-  margin: 0;
-  color: #6b7280;
-  font-family: Fraunces, Georgia, "Times New Roman", serif;
-  font-size: clamp(0.7rem, 1.5vw, 0.95rem);
-  font-weight: 400;
-  letter-spacing: 0.01em;
-  line-height: 1.25;
 }
 
 .display-page .display-connection {
@@ -665,7 +649,6 @@ input:focus {
 
 .display-page.display-ward .display-ward-name {
   display: block;
-  margin-top: 2px;
   color: #4b5563;
   font-family: Cinzel, "Times New Roman", serif;
   font-size: clamp(0.72rem, 1.35vw, 0.92rem);
@@ -754,8 +737,7 @@ html:has(body.display-page.display-dark) {
 }
 
 .display-page.display-dark .brand-mark-display {
-  filter: invert(1) brightness(0.92);
-  opacity: 0.88;
+  content: url("/assets/brand/mark-dark.svg");
 }
 
 .display-page.display-dark .timer-giant {
@@ -1974,9 +1956,24 @@ html:has(body.control-page) {
   align-items: flex-start;
 }
 
+/* El texto se alinea con el cuerpo del púlpito (28%–98% del ícono), sin contar el micrófono. */
+.control-page .brand-lockup,
+.display-page.display-ward .display-join-brand {
+  --mark: 45px;
+  align-items: flex-start;
+}
+
+.brand-lockup > div,
+.display-join-brand > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: calc(var(--mark) * 0.7);
+  margin-top: calc(var(--mark) * 0.28);
+}
+
 .control-page .brand-lockup {
   display: flex;
-  align-items: flex-start;
   gap: 12px;
 }
 
@@ -1986,30 +1983,22 @@ html:has(body.control-page) {
   filter: none;
 }
 
-.control-page .brand-mark-church {
+.control-page .brand-mark-app {
   width: auto;
-  height: 72px;
+  height: var(--mark);
   object-fit: contain;
   filter: none;
-  opacity: 0.95;
-}
-
-.control-page .brand-church {
-  max-width: 28ch;
-  margin-bottom: 4px;
-  line-height: 1.15;
-  text-transform: none;
-  letter-spacing: 0.04em;
 }
 
 .control-page .brand-sub {
-  margin: 6px 0 0;
+  margin: 0 0 -0.14em;
+  line-height: 1;
   color: #6b7280;
   font-size: 0.95rem;
 }
 
 .control-page #control-ward-title {
-  margin: 2px 0 0;
+  margin: -0.2em 0 0;
   color: #4b5563;
   font-family: Cinzel, "Times New Roman", serif;
   font-size: clamp(0.95rem, 2.8vw, 1.25rem);
@@ -2044,7 +2033,7 @@ html:has(body.control-page) {
 }
 
 .control-page .brand-config-card {
-  padding: 6px 10px;
+  padding: 6px 12px;
 }
 
 .control-page .join-card {
@@ -2578,7 +2567,7 @@ html:has(body.control-page) {
 }
 
 .control-page .matrix-board {
-  padding: 8px;
+  padding: 8px 12px;
   overflow: visible;
 }
 
@@ -2849,14 +2838,11 @@ html:has(body.control-page) {
 /* Compact header when panel is active */
 .control-page:has(.matrix-layout:not(.is-hidden)) .page-header {
   margin-bottom: 6px;
+  padding-left: 13px; /* mismo borde que el contenido de las tarjetas */
 }
 
 .control-page:has(.matrix-layout:not(.is-hidden)) #control-ward-title {
   font-size: clamp(0.78rem, 2.4vw, 0.95rem);
-}
-
-.control-page:has(.matrix-layout:not(.is-hidden)) .brand-mark-church {
-  height: 46px;
 }
 
 .control-page:has(.matrix-layout:not(.is-hidden)) .page-header .status-pill {
@@ -2946,8 +2932,12 @@ html:has(body.control-page) {
     font-size: 0.78rem;
   }
 
+  .control-page:has(.matrix-layout:not(.is-hidden)) .page-header {
+    padding-left: 9px;
+  }
+
   .control-page .matrix-board {
-    padding: 6px;
+    padding: 6px 8px;
     width: 100%;
     box-sizing: border-box;
   }
@@ -3207,7 +3197,7 @@ html:has(body.control-page) {
 
 .entry-logo {
   width: auto;
-  height: 42px;
+  height: 45px;
   object-fit: contain;
 }
 
@@ -3377,8 +3367,7 @@ html:has(body.entry-page.entry-dark) {
 }
 
 .entry-page.entry-dark .entry-logo {
-  filter: invert(1) brightness(0.92);
-  opacity: 0.9;
+  content: url("/assets/brand/mark-dark.svg");
 }
 
 .entry-page.entry-dark .entry-input {
@@ -3948,10 +3937,8 @@ html:has(body.control-page.control-dark) {
   color: #a8a29e;
 }
 
-.control-page.control-dark .brand-mark,
-.control-page.control-dark .brand-mark-church {
-  filter: invert(1) brightness(0.92);
-  opacity: 0.9;
+.control-page.control-dark .brand-mark-app {
+  content: url("/assets/brand/mark-dark.svg");
 }
 
 .control-page.control-dark .card,
@@ -4312,10 +4299,6 @@ body.control-dark .share-menu-backdrop {
   background: transparent;
   border-color: #a8a29e;
   color: #e7e5e4;
-}
-
-.display-page.display-ward.display-dark .display-church-name {
-  color: #c4bfb9;
 }
 
 .display-page.display-ward.display-dark .display-ward-name {

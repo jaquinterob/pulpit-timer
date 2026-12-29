@@ -142,7 +142,6 @@ test("sincroniza configuración, inicio, pausa, reinicio y reconexión", async (
   });
   const branded = await brandingOnDisplay;
   assert.equal(branded.branding.wardName, "Barrio Sabaneta Centro");
-  assert.match(branded.branding.churchName, /Santos de los Últimos Días/);
 
   const visibleOnDisplay = nextState(display, (state) => !state.isBlank);
   control.emit("display:blank", false);

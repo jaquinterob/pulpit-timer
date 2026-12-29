@@ -61,20 +61,22 @@ function fullscreenElement() {
   return document.fullscreenElement || document.webkitFullscreenElement;
 }
 
-// En pantalla completa (Android) o instalada (iPhone y Android) solo queda el
+// En iPhone (también en Safari), en pantalla completa o instalada solo queda el
 // temporizador. Los botones aparecen unos segundos al tocar la pantalla.
+const isIPhone = /iPhone|iPod/.test(navigator.userAgent);
 let controlsTimer = 0;
 
-function revealControls() {
+function revealControls(visibleMs = 4000) {
   window.clearTimeout(controlsTimer);
   document.body.classList.add("show-controls");
   controlsTimer = window.setTimeout(() => {
     document.body.classList.remove("show-controls");
-  }, 4000);
+  }, visibleMs);
 }
 
 function canUseNativeFullscreen() {
-  return Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  // En iPhone el botón siempre enseña a instalarla: así queda sin barras ni botones.
+  return !isIPhone && Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled);
 }
 
 function clearFinishTimers() {
@@ -263,7 +265,7 @@ async function toggleFullscreen() {
 function updateFullscreenButton() {
   document.body.classList.toggle(
     "is-immersive",
-    isStandaloneDisplay() || Boolean(fullscreenElement()),
+    isIPhone || isStandaloneDisplay() || Boolean(fullscreenElement()),
   );
 
   if (isStandaloneDisplay()) {
@@ -278,7 +280,11 @@ function updateFullscreenButton() {
   const isFullscreen = Boolean(
     document.fullscreenElement || document.webkitFullscreenElement,
   );
-  const label = isFullscreen ? "Salir de pantalla completa" : "Pantalla completa";
+  const label = isIPhone
+    ? "Instalar"
+    : isFullscreen
+      ? "Salir de pantalla completa"
+      : "Pantalla completa";
 
   fullscreenButton.classList.toggle("is-active", isFullscreen);
   fullscreenButton.setAttribute("aria-label", label);
@@ -291,7 +297,7 @@ function activateDisplay() {
 }
 
 fullscreenButton.addEventListener("click", activateDisplay);
-document.querySelector(".display-shell").addEventListener("click", revealControls);
+document.querySelector(".display-shell").addEventListener("click", () => revealControls());
 changeRoomButton.addEventListener("click", showJoinPanel);
 iosFullscreenDismiss?.addEventListener("click", hideIosFullscreenHint);
 iosFullscreenHint?.addEventListener("click", (event) => {
@@ -456,7 +462,8 @@ function showRoom(result) {
   storeDisplayPin(result.pin);
   joinPanel.classList.add("is-hidden");
   displayPanel.classList.remove("is-hidden");
-  revealControls();
+  // Más tiempo en iPhone sin instalar, para que alcancen a ver "Instalar".
+  revealControls(isIPhone && !isStandaloneDisplay() ? 10_000 : 4000);
   void keepScreenOn();
   history.replaceState(null, "", `?pin=${encodeURIComponent(result.pin)}`);
 }

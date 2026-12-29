@@ -1078,7 +1078,7 @@ html:has(body.display-page.display-dark) {
   display: none;
 }
 
-/* Pantalla completa o app instalada: solo el temporizador hasta que la toquen. */
+/* iPhone, pantalla completa o app instalada: solo el temporizador hasta que la toquen. */
 .display-page.is-immersive:not(.show-controls) .fullscreen-button:not(:focus-visible),
 .display-page.is-immersive:not(.show-controls) .change-room-button:not(:focus-visible) {
   opacity: 0;

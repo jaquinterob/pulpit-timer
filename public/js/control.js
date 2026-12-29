@@ -13,6 +13,7 @@ const {
   readStoredControlToken,
   readThemePreference,
   shouldCreateFromUrl,
+  storeBranding,
   storeControlToken,
   storeThemePreference,
   wardFromUrl,
@@ -72,7 +73,15 @@ const shareGateQr = document.querySelector("#share-gate-qr");
 const shareGateShare = document.querySelector("#share-gate-share");
 const shareGateDone = document.querySelector("#share-gate-done");
 const shareGateStatus = document.querySelector("#share-gate-status");
-let shareGateQrInstance = null;
+const inviteButton = document.querySelector("#invite-button");
+const inviteGate = document.querySelector("#invite-gate");
+const inviteQr = document.querySelector("#invite-qr");
+const inviteCode = document.querySelector("#invite-code");
+const inviteStatus = document.querySelector("#invite-status");
+const inviteDone = document.querySelector("#invite-done");
+const INVITE_LENGTH = 8;
+let inviteTimer = 0;
+let inviteOpen = false;
 const shareMenu = document.querySelector("#share-menu");
 const shareMenuWhatsapp = document.querySelector("#share-menu-whatsapp");
 const shareMenuCopy = document.querySelector("#share-menu-copy");
@@ -129,35 +138,15 @@ function applyTheme(theme, { persist = false } = {}) {
   themeToggle.title = isDark ? "Tema: Oscuro" : "Tema: Claro";
 }
 
-function syncThemePreferenceToRoom() {
-  const preferredTheme = readThemePreference();
-  applyTheme(preferredTheme);
-  if (client.getPin()) {
-    client.socket.emit("theme:update", preferredTheme);
-  }
-}
-
-function coordinateThemeWithRoom(roomTheme) {
-  const preferredTheme = readThemePreference();
-  const remoteTheme = normalizeTheme(roomTheme);
-  if (preferredTheme !== remoteTheme) {
-    applyTheme(preferredTheme);
-    if (client.getPin()) {
-      client.socket.emit("theme:update", preferredTheme);
-    }
-    return;
-  }
-  applyTheme(remoteTheme);
-}
-
 function applyBranding(branding) {
   if (!branding) return;
-  const key = `${branding.wardName}|${branding.finishThanks}|${branding.finishDone}`;
+  const key = `${client.getPin()}|${branding.wardName}|${branding.finishThanks}|${branding.finishDone}`;
   controlWardTitle.textContent = displayUnitLabel(branding.wardName);
   controlWardTitle.classList.toggle("is-placeholder", !normalizeUnitText(branding.wardName));
 
   if (key === lastBrandingKey) return;
   lastBrandingKey = key;
+  if (branding.wardName) storeBranding(client.getPin(), branding);
 
   fillUnitFields(branding.wardName);
   if (document.activeElement !== finishThanksInput) {
@@ -193,13 +182,12 @@ function canUseNativeShare() {
   return typeof navigator.share === "function";
 }
 
-function renderShareGateQr(url) {
-  if (!shareGateQr || typeof QRCode !== "function") return;
-  shareGateQr.replaceChildren();
-  shareGateQrInstance = null;
+function renderQr(container, url) {
+  if (!container || typeof QRCode !== "function") return;
+  container.replaceChildren();
   if (!url) return;
   try {
-    shareGateQrInstance = new QRCode(shareGateQr, {
+    new QRCode(container, {
       text: url,
       width: 196,
       height: 196,
@@ -208,8 +196,7 @@ function renderShareGateQr(url) {
       correctLevel: QRCode.CorrectLevel.M,
     });
   } catch {
-    shareGateQr.replaceChildren();
-    shareGateQrInstance = null;
+    container.replaceChildren();
   }
 }
 
@@ -224,7 +211,7 @@ function updateShareLinks(pin) {
     shareGateUrl.textContent = url || "";
     shareGateUrl.hidden = true;
   }
-  renderShareGateQr(url);
+  renderQr(shareGateQr, url);
   if (url) {
     if (shareMenuWhatsapp) shareMenuWhatsapp.href = whatsappShareHref(clean, url);
     if (shareMenuSms) shareMenuSms.href = smsShareHref(clean, url);
@@ -342,6 +329,9 @@ async function copyDisplayLink(targetStatus = shareStatus) {
 }
 
 async function showJoinPanel() {
+  inviteOpen = false;
+  clearTimeout(inviteTimer);
+  inviteGate.classList.add("is-hidden");
   const lastPin = cleanPin(client.getPin() || pinInput.value);
   joinError.textContent = "";
   await client.leave();
@@ -361,7 +351,11 @@ const client = createTimerClient({
     joinError.textContent = reason;
   },
   role: "control",
-  onConnection: syncConnectionBadge,
+  onConnection: (connected) => {
+    syncConnectionBadge(connected);
+    // El servidor pudo reiniciarse: confirma que el código en pantalla aún sirve.
+    if (connected && inviteOpen && client.getPin()) refreshInvite();
+  },
   onState: (state) => {
     const totalMinutes = Math.max(0, Math.round(state.durationMs / 60_000));
     syncDurationDial(totalMinutes);
@@ -373,7 +367,8 @@ const client = createTimerClient({
     blankScreenButton.setAttribute("aria-pressed", String(isScreenBlank));
     document.body.classList.toggle("control-blanked", isScreenBlank);
     applyBranding(state.branding);
-    coordinateThemeWithRoom(state.theme);
+    // Manda el tema de la sala: con dos controles, imponer el propio los haría pelear.
+    applyTheme(state.theme, { persist: true });
     if (
       state.message !== lastScreenMessage &&
       document.activeElement !== screenMessageInput
@@ -512,8 +507,10 @@ function activateControlRoom(result, options = {}) {
   // Solo el código: la llave se queda guardada en este celular, nunca en el enlace.
   history.replaceState(null, "", `?pin=${encodeURIComponent(result.pin)}`);
   if (options.needShare) markNeedShare(result.pin);
-  syncThemePreferenceToRoom();
   showShareGate(result.pin);
+  // Al entrar a una sala que ya existe se respeta lo que tiene; solo una nueva
+  // toma el nombre de la unidad de este celular.
+  if (!options.isNew) return;
 
   let wardName = normalizeUnitText(options.wardName, 60);
   if (!wardName) {
@@ -554,6 +551,7 @@ async function createControlRoom(options = {}) {
     return;
   }
   activateControlRoom(result, {
+    isNew: true,
     wardName: options.wardName,
     needShare: options.needShare !== false,
   });
@@ -576,10 +574,7 @@ async function enterRoom(rawPin, options = {}) {
     return;
   }
 
-  activateControlRoom(result, {
-    wardName: options.wardName,
-    needShare: options.needShare,
-  });
+  activateControlRoom(result, { needShare: options.needShare });
 }
 
 if (shareGateShare) {
@@ -635,7 +630,78 @@ pinInput.addEventListener("input", () => {
 
 joinForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  enterRoom(pinInput.value);
+  const code = cleanPin(pinInput.value);
+  if (code.length === INVITE_LENGTH && !readStoredControlToken(code)) acceptInvite(code);
+  else enterRoom(code);
+});
+
+// Segundo control: canjea la invitación por la llave de la sala y entra.
+async function acceptInvite(code) {
+  if (joining) return;
+  joinError.textContent = "";
+  setJoining(true);
+  const result = await request("control:accept", { code });
+  setJoining(false);
+  if (!result.ok) {
+    joinError.textContent = result.error;
+    return;
+  }
+  storeControlToken(result.pin, result.controlToken);
+  enterRoom(result.pin, { needShare: false });
+}
+
+function request(event, payload = null) {
+  return new Promise((resolve) => {
+    client.socket.timeout(10_000).emit(event, payload, (error, result) => {
+      resolve(error ? { ok: false, error: "Sin conexión con el servidor. Intenta de nuevo." } : result);
+    });
+  });
+}
+
+function closeInvite() {
+  inviteOpen = false;
+  clearTimeout(inviteTimer);
+  inviteGate.classList.add("is-hidden");
+  document.body.classList.remove("share-gate-open");
+  inviteButton.focus();
+}
+
+async function refreshInvite() {
+  const result = await request("control:invite");
+  if (!result.ok) return result;
+  inviteCode.textContent = `${result.code.slice(0, 4)} ${result.code.slice(4)}`;
+  inviteStatus.textContent = "Sirve una sola vez y vence en 10 minutos.";
+  clearTimeout(inviteTimer);
+  inviteTimer = setTimeout(() => {
+    inviteCode.textContent = "—";
+    inviteStatus.textContent = "Esta invitación venció. Cierra y crea otra.";
+  }, result.expiresInMs);
+  return result;
+}
+
+inviteButton.addEventListener("click", async () => {
+  inviteButton.disabled = true;
+  const result = await refreshInvite();
+  await prepareShareOrigin();
+  inviteButton.disabled = false;
+  shareStatus.textContent = result.ok ? "" : result.error;
+  if (!result.ok) return;
+  inviteOpen = true;
+  renderQr(inviteQr, `${getShareOrigin()}/control?invitado=1`);
+  inviteGate.classList.remove("is-hidden");
+  document.body.classList.add("share-gate-open");
+  inviteDone.focus();
+});
+inviteDone.addEventListener("click", closeInvite);
+inviteGate.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeInvite();
+});
+client.socket.on("control:invite-used", () => {
+  if (!inviteOpen) return;
+  inviteOpen = false;
+  clearTimeout(inviteTimer);
+  inviteCode.textContent = "Listo";
+  inviteStatus.textContent = "El otro control ya está conectado a esta sala.";
 });
 
 if (createRoomButton) {
@@ -781,17 +847,20 @@ document.querySelector("#join-home-link").hidden = hasSeenEntry();
 const initialPin = pinFromUrl();
 const initialWard = wardFromUrl();
 const wantsCreate = shouldCreateFromUrl();
+const isInvited = new URLSearchParams(window.location.search).has("invitado");
 
 prepareShareOrigin().finally(() => {
   if (wantsCreate) {
     createControlRoom({ wardName: initialWard, needShare: true });
   } else if (initialPin && readStoredControlToken(initialPin)) {
     pinInput.value = initialPin;
-    enterRoom(initialPin, {
-      wardName: initialWard,
-      needShare: false,
-    });
+    enterRoom(initialPin, { needShare: false });
   } else {
+    // Quien llega invitado va a escribir su código, no a su sala de antes.
+    if (isInvited) {
+      pinInput.focus();
+      return;
+    }
     // Al reabrir la app vuelve sola a la última sala, siempre con el mismo código.
     const lastPin = readStoredControlRooms()[0]?.pin || "";
     pinInput.value = lastPin;

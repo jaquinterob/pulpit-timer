@@ -1,5 +1,5 @@
 /* Pulpit Timer service worker — shell cache for installable PWA. */
-const CACHE_VERSION = "pulpit-timer-v9";
+const CACHE_VERSION = "pulpit-timer-v10";
 const PRECACHE = [
   "/",
   "/control",

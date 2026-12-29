@@ -22,7 +22,7 @@
       href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Libre+Franklin:wght@400;500;600&family=Source+Sans+3:wght@400;600;700&family=Archivo:wght@500;600;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/css/styles.css?v=76" />
+    <link rel="stylesheet" href="/css/styles.css?v=77" />
   </head>
   <body class="control-page">
     <script>
@@ -64,7 +64,7 @@
           Crear sala nueva
         </button>
         <form id="join-form" class="join-form">
-          <label for="pin">¿Ya controlabas una sala en este dispositivo?</label>
+          <label for="pin">Código de tu sala o de tu invitación</label>
           <div class="inline-fields">
             <input
               id="pin"
@@ -245,6 +245,9 @@
                 <span>Abrir</span>
               </a>
             </div>
+            <button id="invite-button" type="button" class="invite-link">
+              Invitar otro control
+            </button>
             <p id="share-status" class="share-status" aria-live="polite"></p>
           </div>
         </article>
@@ -337,6 +340,28 @@
     </div>
 
     <div
+      id="invite-gate"
+      class="share-gate is-hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="invite-title"
+    >
+      <div class="share-gate-card">
+        <h2 id="invite-title">Invitar otro control</h2>
+        <div id="invite-qr" class="share-gate-qr" role="img" aria-label="Código QR para abrir el control"></div>
+        <ol class="invite-steps">
+          <li>En el otro celular, escanea para abrir el control.</li>
+          <li>En iPhone, agrégalo a inicio y ábrelo desde el ícono.</li>
+          <li>Escribe este código y toca Entrar. Si se abre otra sala, toca antes “cambiar sala”.</li>
+        </ol>
+        <p id="invite-code" class="share-gate-code">—</p>
+        <p id="invite-status" class="share-gate-status" role="status"></p>
+        <p class="invite-note">Podrá hacer lo mismo que tú. Dáselo solo a quien dirija la reunión.</p>
+        <button id="invite-done" type="button" class="share-gate-text">Cerrar</button>
+      </div>
+    </div>
+
+    <div
       id="share-menu"
       class="share-menu is-hidden"
       hidden
@@ -373,9 +398,9 @@
 
     <script src="/socket.io/socket.io.js"></script>
     <script src="/js/icons.js?v=24"></script>
-    <script src="/js/shared.js?v=26"></script>
+    <script src="/js/shared.js?v=27"></script>
     <script src="/js/qrcode.min.js?v=1"></script>
-    <script src="/js/control.js?v=46"></script>
+    <script src="/js/control.js?v=47"></script>
     <script>
       window.PulpitIcons?.createIcons();
     </script>

@@ -89,6 +89,11 @@
     return `${String(minutes).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
   }
 
+  function deviceLabel(ua) {
+    const label = visitorLabel(ua);
+    return label === "Aviso automático" ? "Dispositivo sin identificar" : label;
+  }
+
   function visitorLabel(ua) {
     const value = String(ua || "");
     if (/iPhone|iPad/i.test(value)) return "iPhone o iPad";
@@ -180,12 +185,16 @@
 
     for (const notice of roomNotices(room)) card.append(element("p", "tower-room-notice", notice));
 
+    const seen = {};
     for (const device of devices) {
-      const role = device.role === "control" ? "Control" : "Pantalla del púlpito";
+      const kind = device.role === "control" ? "Control" : "Pantalla del púlpito";
+      seen[kind] = (seen[kind] || 0) + 1;
+      const repeated = devices.filter((item) => item.role === device.role).length > 1;
+      const role = repeated ? `${kind} ${seen[kind]}` : kind;
       const row = element("div", "tower-device");
       row.append(
         element("strong", "", role),
-        element("span", "", `conectado hace ${formatDuration(device.connectedForMs)}`),
+        element("span", "", `${deviceLabel(device.ua)} · conectado hace ${formatDuration(device.connectedForMs)}`),
         actionButton("Desconectar", (button) => kickConnection(device.id, role, button)),
       );
       card.append(row);

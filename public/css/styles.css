@@ -3604,6 +3604,49 @@ a.share-gate-text[aria-disabled="true"] {
   display: none;
 }
 
+.invite-link {
+  min-height: 44px;
+  padding: 6px 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.88rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.entry-invite {
+  justify-self: center;
+  padding-top: 14px;
+}
+
+.invite-steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 1.3em;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.invite-note {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+#invite-gate {
+  overflow-y: auto;
+}
+
+#invite-done {
+  min-height: 44px;
+  padding-inline: 1.2rem;
+}
+
 body.share-gate-open,
 body.share-menu-open {
   overflow: hidden;
@@ -4114,13 +4157,15 @@ body.control-dark .share-gate-code {
 body.control-dark .share-gate-pin-label,
 body.control-dark .share-gate-url,
 body.control-dark .share-gate-status {
-  color: var(--sg-soft);
+  color: var(--sg-muted);
 }
 
+/* Margen claro: sin él los bordes del QR se pierden en el fondo oscuro. */
 body.control-dark .share-gate-qr {
+  box-sizing: content-box;
   background: var(--sg-cream);
   border: 0;
-  padding: 0;
+  padding: 16px;
 }
 
 body.control-dark .share-gate-actions {

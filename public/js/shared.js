@@ -77,6 +77,27 @@
     }
   }
 
+  const BRANDING_KEY = "pulpit-branding";
+
+  // Textos de la última sala; solo sirven para reabrir esa misma sala.
+  function readStoredBranding(pin) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(BRANDING_KEY));
+      if (saved?.pin === pin) return saved;
+      return { wardName: localStorage.getItem("pulpit-ward-name") || "" };
+    } catch {
+      return {};
+    }
+  }
+
+  function storeBranding(pin, branding) {
+    try {
+      localStorage.setItem(BRANDING_KEY, JSON.stringify({ ...branding, pin }));
+    } catch {
+      // sin localStorage
+    }
+  }
+
   function createTimerClient({ onState, onConnection, onKicked, role = "display" }) {
     const socket = io();
     let pin = null;
@@ -132,8 +153,14 @@
             pin,
             role: nextRole,
             controlToken: controlToken || undefined,
-            // Permite recrear la sala si el servidor se reinició.
-            state: joined && nextRole === "control" ? state : undefined,
+            // Permite recrear la sala si el servidor se reinició: con el último
+            // estado, o al abrir la app, con el tema y los textos guardados aquí.
+            state:
+              nextRole !== "control"
+                ? undefined
+                : joined
+                  ? state
+                  : { theme: readThemePreference(), branding: readStoredBranding(pin) },
           },
           (error, result) => {
             if (error) {
@@ -436,6 +463,7 @@
     readThemePreference,
     shouldCreateFromUrl,
     startWarmupKeepAlive,
+    storeBranding,
     storeControlToken,
     storeDisplayPin,
     storeThemePreference,

@@ -431,3 +431,129 @@ test("el ícono del púlpito guarda su sala y la pantalla distingue una sala sin
   );
   assert.equal(result.notFound, true);
 });
+
+test("una invitación une un segundo control una sola vez y no la usa el púlpito", async () => {
+  const [owner, second, display] = await Promise.all([connectClient(), connectClient(), connectClient()]);
+  const ask = (client, event, payload = null) =>
+    new Promise((resolve) => client.emit(event, payload, resolve));
+
+  const room = await createRoom(owner);
+  await ask(display, "room:join", { pin: room.pin, role: "display" });
+  assert.equal((await ask(display, "control:invite")).ok, false);
+  assert.equal((await ask(second, "control:invite")).ok, false);
+
+  const invite = await ask(owner, "control:invite");
+  assert.equal((await ask(owner, "control:invite")).code, invite.code);
+  assert.match(invite.code, /^[A-Z0-9]{8}$/);
+
+  const accepted = await ask(second, "control:accept", { code: invite.code.toLowerCase() });
+  assert.equal(accepted.pin, room.pin);
+  assert.equal((await ask(second, "control:accept", { code: invite.code })).ok, false);
+
+  const joined = await ask(second, "room:join", { ...accepted, role: "control" });
+  assert.equal(joined.ok, true);
+  second.emit("timer:start");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(server.rooms.get(room.pin).isRunning, true);
+
+  for (const code of [undefined, null, {}, "", "ZZZZZZZZ"]) {
+    assert.equal((await ask(second, "control:accept", { code })).ok, false);
+  }
+});
+
+test("al reabrir una sala borrada recupera el tema y los textos guardados en el control", async () => {
+  const owner = await connectClient();
+  const room = await createRoom(owner);
+  await new Promise((resolve) => owner.emit("room:leave", null, resolve));
+  server.rooms.delete(room.pin);
+  const result = await new Promise((resolve) =>
+    owner.emit(
+      "room:join",
+      {
+        pin: room.pin,
+        role: "control",
+        controlToken: room.controlToken,
+        state: { theme: "dark", branding: { wardName: "Barrio Uno", finishThanks: "Gracias." } },
+      },
+      resolve,
+    ),
+  );
+  assert.equal(result.state.theme, "dark");
+  assert.equal(result.state.branding.wardName, "Barrio Uno");
+  assert.equal(result.state.branding.finishThanks, "Gracias.");
+  assert.equal(result.state.durationMs, 480_000);
+});
+
+test("tras un reinicio gana el discurso en curso aunque otro control entre primero", async () => {
+  const [first, second] = await Promise.all([connectClient(), connectClient()]);
+  const { pin, controlToken } = await createRoom(first);
+  const join = (client, state) =>
+    new Promise((resolve) =>
+      client.emit("room:join", { pin, role: "control", controlToken, state }, resolve),
+    );
+  first.emit("timer:set", 600_000);
+  first.emit("timer:start");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const live = (await join(first)).state;
+  assert.equal(live.isRunning, true);
+
+  server.rooms.delete(pin);
+  assert.equal((await join(second, { theme: "light" })).state.isRunning, false);
+  const recovered = (await join(first, live)).state;
+  assert.equal(recovered.isRunning, true);
+  assert.equal(recovered.durationMs, 600_000);
+
+  // Un estado más viejo que el de la sala, o de otra reunión, no la pisa.
+  second.emit("timer:pause");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal((await join(first, live)).state.isRunning, false);
+  server.rooms.delete(pin);
+  const lastWeek = { ...live, updatedAt: live.updatedAt - 7 * 24 * 60 * 60 * 1000 };
+  const reopened = (await join(first, lastWeek)).state;
+  assert.equal(reopened.isRunning, false);
+  assert.equal(reopened.durationMs, 480_000);
+});
+
+test("quien prueba códigos no bloquea al púlpito ni al invitado de su misma red", async (t) => {
+  const guarded = createTimerServer();
+  await new Promise((resolve) => guarded.httpServer.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${guarded.httpServer.address().port}`;
+  t.after(() => guarded.io.close());
+  const [owner, attacker, waiting] = await Promise.all([1, 2, 3].map(() => connectClient(url)));
+  const ask = (client, event, payload = null) =>
+    new Promise((resolve) => client.emit(event, payload, resolve));
+
+  const room = await createRoom(owner);
+  const { code } = await ask(owner, "control:invite");
+  await ask(waiting, "room:join", { pin: "ZZZ888" });
+  for (let index = 0; index < 320; index += 1) {
+    await ask(attacker, "room:join", { pin: `ZZZ${index}` });
+    if (index < 30) await ask(attacker, "control:accept", { code: "ZZZZZZZZ" });
+  }
+  // El atacante queda frenado aunque acierte.
+  assert.equal((await ask(attacker, "room:join", { pin: room.pin })).ok, false);
+  assert.equal((await ask(attacker, "control:accept", { code })).ok, false);
+
+  const guest = await connectClient(url);
+  assert.equal((await ask(guest, "room:join", { pin: room.pin })).ok, true);
+  assert.equal((await ask(guest, "control:accept", { code })).ok, true);
+  assert.equal((await ask(waiting, "room:join", { pin: "ZZZ888" })).notFound, true);
+});
+
+test("una sola red no puede acaparar todas las salas", async (t) => {
+  const small = createTimerServer({ maxRooms: 20 });
+  await new Promise((resolve) => small.httpServer.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${small.httpServer.address().port}`;
+  t.after(() => small.io.close());
+  const clients = await Promise.all(Array.from({ length: 18 }, () => connectClient(url)));
+  const results = [];
+  for (const client of clients) results.push((await createRoom(client)).ok);
+  assert.equal(results.filter(Boolean).length, 15);
+
+  // Otra red todavía puede crear la suya.
+  const other = await connectClient(url);
+  for (const socket of small.io.sockets.sockets.values()) {
+    if (socket.id === other.id) socket.data.ip = "10.0.0.9";
+  }
+  assert.equal((await createRoom(other)).ok, true);
+});

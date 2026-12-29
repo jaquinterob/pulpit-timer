@@ -26,13 +26,18 @@ const ADMIN_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
 // Salas permitidas al mismo tiempo. Al llenarse se libera la más vieja que esté vacía.
 const MAX_ROOMS = Math.max(1, Number.parseInt(process.env.MAX_ROOMS, 10) || 100);
+const MAX_ROOMS_PER_IP = 15;
 const EMPTY_ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+const SAVED_STATE_TTL_MS = 3 * 60 * 60 * 1000;
 
 const DEFAULT_DURATION_MS = 8 * 60 * 1000;
 const MIN_DURATION_MS = 1_000;
 const MAX_DURATION_MS = 24 * 60 * 60 * 1000;
 const PIN_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const PIN_LENGTH = 6;
+// Invitación para un segundo control: más larga que un código de sala, de un solo uso.
+const INVITE_LENGTH = 8;
+const INVITE_TTL_MS = 10 * 60 * 1000;
 
 const DISPLAY_MANIFEST = JSON.parse(
   fs.readFileSync(path.join(__dirname, "public", "display.webmanifest"), "utf8"),
@@ -57,10 +62,10 @@ function cleanText(value, maxLength) {
     .slice(0, maxLength);
 }
 
-function generatePin() {
-  const bytes = crypto.randomBytes(PIN_LENGTH);
+function generatePin(length = PIN_LENGTH) {
+  const bytes = crypto.randomBytes(length);
   let pin = "";
-  for (let index = 0; index < PIN_LENGTH; index += 1) {
+  for (let index = 0; index < length; index += 1) {
     pin += PIN_ALPHABET[bytes[index] % PIN_ALPHABET.length];
   }
   return pin;
@@ -89,6 +94,7 @@ function createRoom(controlToken, theme = "light") {
     theme: theme === "dark" ? "dark" : "light",
     branding: { ...DEFAULT_BRANDING },
     revision: 0,
+    updatedAt: 0,
     createdAt: Date.now(),
     lastUsedAt: Date.now(),
   };
@@ -124,23 +130,27 @@ function createLimiter(max, windowMs) {
 
 function restoreRoom(controlToken, saved) {
   const room = createRoom(controlToken, saved?.theme);
+  room.branding = {
+    churchName: DEFAULT_BRANDING.churchName,
+    wardName: cleanText(saved?.branding?.wardName, 60),
+    finishThanks: cleanText(saved?.branding?.finishThanks, 80) || DEFAULT_BRANDING.finishThanks,
+    finishDone: cleanText(saved?.branding?.finishDone, 80) || DEFAULT_BRANDING.finishDone,
+  };
+  const updatedAt = Math.min(Date.now(), Number(saved?.updatedAt) || 0);
+  // Un celular que despierta con el estado de otra reunión no debe revivirlo.
+  if (Date.now() - updatedAt > SAVED_STATE_TTL_MS) return room;
   const durationMs = Number(saved?.durationMs);
   if (!(durationMs >= MIN_DURATION_MS && durationMs <= MAX_DURATION_MS)) return room;
 
   const now = Date.now();
   const clamp = (value) => Math.min(durationMs, Math.max(0, Number(value) || 0));
+  room.updatedAt = updatedAt;
   room.durationMs = Math.round(durationMs);
   room.isRunning = saved.isRunning === true;
   room.remainingMs = clamp(room.isRunning ? saved.endsAt - now : saved.remainingMs);
   room.endsAt = room.isRunning ? now + room.remainingMs : null;
   room.message = cleanText(saved.message, 180);
   room.isBlank = saved.isBlank === true;
-  room.branding = {
-    churchName: DEFAULT_BRANDING.churchName,
-    wardName: cleanText(saved.branding?.wardName, 60),
-    finishThanks: cleanText(saved.branding?.finishThanks, 80) || DEFAULT_BRANDING.finishThanks,
-    finishDone: cleanText(saved.branding?.finishDone, 80) || DEFAULT_BRANDING.finishDone,
-  };
   return room;
 }
 
@@ -163,6 +173,7 @@ function serializeRoom(room, now = Date.now()) {
     theme: room.theme === "dark" ? "dark" : "light",
     branding: room.branding,
     revision: room.revision,
+    updatedAt: room.updatedAt,
     serverNow: now,
   };
 }
@@ -176,6 +187,9 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
   const adminLoginLimiter = createLimiter(5, 15 * 60 * 1000);
   const createLimit = createLimiter(30, 10 * 60 * 1000);
   const failedJoinLimit = createLimiter(300, 60 * 1000);
+  const failedInviteLimit = createLimiter(20, 10 * 60 * 1000);
+  // Una invitación vigente por sala: pin -> { code, controlToken, expiresAt }
+  const invites = new Map();
   const WARMUP_HISTORY_LIMIT = 40;
   const warmupRecent = [];
   let warmupTotal = 0;
@@ -230,6 +244,7 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
       connections.push({
         id: socket.id,
         address: socket.data.ip ?? null,
+        ua: String(socket.handshake.headers["user-agent"] || "").slice(0, 200),
         pin: socket.data.pin ?? null,
         role: socket.data.role ?? null,
         connectedAt: socket.data.connectedAt ?? null,
@@ -346,6 +361,15 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
       .filter(([pin]) => !occupied.has(pin))
       .sort(([, a], [, b]) => a.lastUsedAt - b.lastUsedAt);
     return oldest ? rooms.delete(oldest[0]) : false;
+  }
+
+  // Con el servidor a media capacidad, una misma red no puede seguir acaparando
+  // salas. Por debajo de eso no estorba a nadie.
+  function isHoardingRooms(ip) {
+    const sockets = [...io.sockets.sockets.values()].filter((socket) => socket.data.pin);
+    const count = (list) => new Set(list.map((socket) => socket.data.pin)).size;
+    if (count(sockets) < maxRooms / 2) return false;
+    return count(sockets.filter((socket) => socket.data.ip === ip)) >= MAX_ROOMS_PER_IP;
   }
 
   function allocatePin() {
@@ -544,6 +568,7 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
     const room = rooms.get(pin);
     updater(room);
     room.revision += 1;
+    room.updatedAt = Date.now();
     broadcast(pin);
   }
 
@@ -585,7 +610,7 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
 
       try {
         leaveCurrentRoom(socket);
-        if (!makeSpaceForRoom()) {
+        if (isHoardingRooms(socket.data.ip) || !makeSpaceForRoom()) {
           acknowledge({ ok: false, error: "Todas las salas están ocupadas. Intenta más tarde." });
           return;
         }
@@ -631,17 +656,38 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
       const ownsPin = role === "control" && isSignedControlToken(pin, controlToken);
 
       // Frena a quien prueba códigos al azar, nunca al dueño de la sala.
-      if (!ownsPin && failedJoinLimit.isBlocked(socket.data.ip)) {
+      // La primera sala que pide cada conexión siempre se atiende: un púlpito
+      // legítimo pide una sola, aunque otro en su red esté probando códigos.
+      const isFirstPin = (socket.data.firstPin ??= pin) === pin;
+      if (!ownsPin && !isFirstPin && failedJoinLimit.isBlocked(socket.data.ip)) {
         acknowledge({ ok: false, error: "Demasiados intentos. Espera un minuto." });
         return;
       }
 
-      if (!rooms.has(pin) && ownsPin && makeSpaceForRoom()) {
+      if (!rooms.has(pin) && ownsPin) {
+        if (isHoardingRooms(socket.data.ip) || !makeSpaceForRoom()) {
+          acknowledge({ ok: false, error: "Todas las salas están ocupadas. Intenta más tarde." });
+          return;
+        }
         rooms.set(pin, restoreRoom(controlToken, raw.state));
       }
 
+      // Con dos controles, tras un reinicio pudo entrar primero el que no tenía el
+      // discurso en curso: vale el estado con el cambio más reciente.
+      const known = rooms.get(pin);
+      if (ownsPin && known?.controlToken === controlToken) {
+        const saved = restoreRoom(controlToken, raw.state);
+        if (saved.updatedAt > known.updatedAt) {
+          const { createdAt, lastUsedAt, revision } = known;
+          Object.assign(known, saved, { createdAt, lastUsedAt, revision: revision + 1 });
+          broadcast(pin);
+        }
+      }
+
       if (!rooms.has(pin)) {
-        failedJoinLimit.add(socket.data.ip);
+        // Un púlpito que espera repite el mismo código: cuenta una sola vez.
+        if (!isFirstPin || !socket.data.firstPinFailed) failedJoinLimit.add(socket.data.ip);
+        if (isFirstPin) socket.data.firstPinFailed = true;
         acknowledge({
           ok: false,
           notFound: true,
@@ -660,7 +706,7 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
           acknowledge({
             ok: false,
             error:
-              "Este código solo abre la pantalla. Para controlar, crea la sala desde este celular.",
+              "Este código solo abre la pantalla. Para controlar, pide una invitación desde el otro control.",
           });
           return;
         }
@@ -678,6 +724,53 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
         controlToken: role === "control" ? controlToken : undefined,
         state: serializeRoom(room),
       });
+    });
+
+    on("control:invite", (_payload, acknowledge) => {
+      if (!requireControl(socket)) {
+        acknowledge({ ok: false, error: "Vuelve a entrar a la sala para invitar." });
+        return;
+      }
+      const { pin, controlToken } = socket.data;
+      let invite = invites.get(pin);
+      if (invite?.controlToken !== controlToken || invite.expiresAt <= Date.now()) {
+        invite = {
+          code: generatePin(INVITE_LENGTH),
+          controlToken,
+          expiresAt: Date.now() + INVITE_TTL_MS,
+        };
+        invites.set(pin, invite);
+      }
+      acknowledge({ ok: true, code: invite.code, expiresInMs: invite.expiresAt - Date.now() });
+    });
+
+    // Entrega la llave de control a cambio de la invitación, una sola vez.
+    on("control:accept", (payload, acknowledge) => {
+      // Con la red bloqueada, cada conexión conserva unos pocos intentos: así
+      // quien prueba códigos no deja por fuera al invitado del mismo wifi.
+      const failures = socket.data.failedInvites || 0;
+      if (failures >= 5 && failedInviteLimit.isBlocked(socket.data.ip)) {
+        acknowledge({ ok: false, error: "Demasiados intentos. Espera 10 minutos." });
+        return;
+      }
+      const code = normalizePin(payload?.code);
+      const [pin, invite] = [...invites].find(([, item]) => item.code === code) || [];
+      if (
+        !invite ||
+        invite.expiresAt <= Date.now() ||
+        rooms.get(pin)?.controlToken !== invite.controlToken
+      ) {
+        socket.data.failedInvites = failures + 1;
+        failedInviteLimit.add(socket.data.ip);
+        acknowledge({
+          ok: false,
+          error: "Esa invitación no sirve o ya venció. Pide una nueva desde el otro control.",
+        });
+        return;
+      }
+      invites.delete(pin);
+      io.to(pin).emit("control:invite-used");
+      acknowledge({ ok: true, pin, controlToken: invite.controlToken });
     });
 
     on("room:leave", (_payload, acknowledge) => {
@@ -833,7 +926,15 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
     for (const [token, session] of adminSessions) {
       if (session.expiresAt < now) adminSessions.delete(token);
     }
-    for (const limiter of [adminLoginLimiter, createLimit, failedJoinLimit]) limiter.cleanup();
+    for (const limiter of [
+      adminLoginLimiter,
+      createLimit,
+      failedJoinLimit,
+      failedInviteLimit,
+    ]) {
+      limiter.cleanup();
+    }
+    for (const [pin, invite] of invites) if (invite.expiresAt <= now) invites.delete(pin);
 
     const occupied = occupiedPins();
     for (const [pin, room] of rooms) {

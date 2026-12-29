@@ -10,7 +10,7 @@ Temporizador sincronizado para reuniones sacramentales: controla el tiempo desde
 ## Iniciar
 
 ```bash
-cd /Users/jaquintero/Projects/temporizador-remoto-poc
+cd pulpit-timer
 npm install
 npm start
 ```
@@ -51,9 +51,11 @@ npm test
 
 ## Notas
 
-- El estado vive en memoria y se pierde al reiniciar el servidor.
+- El estado vive en memoria. Si el servidor se reinicia, el control abierto recrea la sala al reconectarse; si no hay ninguno abierto, se pierde. Para eso el servidor necesita la variable `ROOM_SECRET` (un texto largo al azar, siempre el mismo).
+- En local las variables se leen de `.env` (copia `.env.example`). Sin `ADMIN_USER` y `ADMIN_PASSWORD` el panel `/admin` queda apagado.
+- `MAX_ROOMS` es el máximo de salas al mismo tiempo (100 si no se define). Al llenarse se libera la sala vacía más antigua; una sala con alguien conectado nunca se cierra por esto.
 - Solo funciona mientras el computador anfitrión ejecuta el servidor.
 - El firewall del sistema debe permitir conexiones entrantes para Node.js.
-- En iPhone, Safari no puede impedir de forma fiable el bloqueo automático desde una web en la red local. Durante la reunión: **Ajustes → Pantalla y brillo → Bloqueo automático → Nunca** (y vuelve a dejarlo después).
+- La pantalla pide al dispositivo que no se apague mientras muestra el temporizador. Solo funciona en **HTTPS** (p. ej. Render) o `localhost`. Por IP de Wi‑Fi, o si el dispositivo lo rechaza (p. ej. con poca batería), usa en iPhone: **Ajustes → Pantalla y brillo → Bloqueo automático → Nunca** (y vuelve a dejarlo después).
 - En iPhone, Safari no admite pantalla completa desde la web. Usa **Compartir > Agregar a pantalla de inicio** y abre la app desde el ícono.
 - Para ocultar las barras de Safari en Android, el botón de pantalla completa suele bastar.

@@ -451,7 +451,7 @@ input:focus {
 
 .display-page {
   background: #121519;
-  font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+  font-family: "Libre Franklin", system-ui, sans-serif;
 }
 
 .display-page.display-ward {
@@ -484,7 +484,7 @@ input:focus {
 .display-page.display-ward .display-join-product {
   margin: 0 0 2px;
   color: #78716c;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: Fraunces, Georgia, "Times New Roman", serif;
   font-size: 0.75rem;
   letter-spacing: 0.08em;
 }
@@ -502,7 +502,7 @@ input:focus {
 .display-page.display-ward .display-join h1 {
   margin: 0 0 6px;
   color: #44403c;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: Fraunces, Georgia, "Times New Roman", serif;
   font-size: clamp(1.35rem, 3.4vw, 1.85rem);
   font-weight: 400;
   letter-spacing: -0.02em;
@@ -579,7 +579,7 @@ input:focus {
 .display-page.display-ward .display-church-name {
   margin: 0;
   color: #6b7280;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: Fraunces, Georgia, "Times New Roman", serif;
   font-size: clamp(0.7rem, 1.5vw, 0.95rem);
   font-weight: 400;
   letter-spacing: 0.01em;
@@ -884,15 +884,15 @@ html:has(body.display-page.display-dark) {
 
 .display-page.display-ward .orientation-notice {
   background: #f7f4ef;
-  color: #111827;
+  color: #1c1917;
 }
 
 .display-page.display-ward .orientation-notice p {
-  color: #6b7280;
+  color: #57534e;
 }
 
 .display-page.display-ward .rotate-phone {
-  color: #4b5563;
+  color: #57534e;
 }
 
 .display-page.screen-blanked .display-brand-bar {
@@ -1022,6 +1022,17 @@ html:has(body.display-page.display-dark) {
   pointer-events: none;
 }
 
+/* Al tocar el mensaje final, los botones salen encima; el resto queda detrás. */
+.display-page.finish-visible.show-controls .display-timer {
+  opacity: 1;
+  transition: none;
+}
+
+.display-page.finish-visible.show-controls .change-room-button,
+.display-page.finish-visible.show-controls .fullscreen-button {
+  pointer-events: auto;
+}
+
 .fullscreen-button {
   position: fixed;
   z-index: 30;
@@ -1063,13 +1074,15 @@ html:has(body.display-page.display-dark) {
   stroke-width: 1.75;
 }
 
-.fullscreen-button.is-active,
-.fullscreen-button.is-hidden,
-:fullscreen .fullscreen-button,
-:-webkit-full-screen .fullscreen-button,
-:fullscreen .change-room-button,
-:-webkit-full-screen .change-room-button {
+.fullscreen-button.is-hidden {
   display: none;
+}
+
+/* Pantalla completa o app instalada: solo el temporizador hasta que la toquen. */
+.display-page.is-immersive:not(.show-controls) .fullscreen-button:not(:focus-visible),
+.display-page.is-immersive:not(.show-controls) .change-room-button:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .ios-fullscreen-hint {
@@ -1094,13 +1107,14 @@ html:has(body.display-page.display-dark) {
   border: 1px solid #a8a29e;
   background: #f7f4ef;
   color: #44403c;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: "Libre Franklin", system-ui, sans-serif;
 }
 
 .ios-fullscreen-card h2 {
   margin: 0 0 10px;
+  font-family: Fraunces, Georgia, "Times New Roman", serif;
   font-size: 1.25rem;
-  font-weight: 400;
+  font-weight: 500;
   color: #1c1917;
 }
 
@@ -1149,6 +1163,14 @@ html:has(body.display-page.display-dark) {
   color: #1c1917;
 }
 
+/* Zona de toque más alta que el botón visible. */
+.change-room-button::after,
+.fullscreen-button::after {
+  position: absolute;
+  inset: -12px -8px;
+  content: "";
+}
+
 .change-room-button {
   position: fixed;
   z-index: 30;
@@ -1165,7 +1187,7 @@ html:has(body.display-page.display-dark) {
   padding: 5px 9px;
   background: rgba(18, 21, 25, 0.82);
   color: #cbd5e1;
-  font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+  font-family: "Libre Franklin", system-ui, sans-serif;
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -1174,10 +1196,11 @@ html:has(body.display-page.display-dark) {
   cursor: pointer;
   opacity: 0.72;
   backdrop-filter: blur(8px);
+  transition: opacity 160ms ease;
 }
 
 .change-room-button small {
-  color: #94a3b8;
+  color: #6b7280;
   font-size: 0.62rem;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -1200,7 +1223,9 @@ html:has(body.display-page.display-dark) {
   margin: 0;
   color: #e9edf2;
   font-family: "Avenir Next", "Helvetica Neue", Arial, sans-serif;
-  font-size: clamp(8rem, 31vw, 28rem);
+  /* También según el alto, para no montarse sobre el nombre de la unidad. */
+  font-size: clamp(3rem, min(31vw, 100vh - 125px), 28rem);
+  font-size: clamp(3rem, min(31vw, 100dvh - 125px), 28rem);
   font-weight: 500;
   letter-spacing: -0.065em;
   transform-origin: center center;
@@ -1267,6 +1292,7 @@ html:has(body.display-page.display-dark) {
   }
 }
 
+.display-page.timer-finished,
 .display-page .timer-finished {
   animation: none;
 }
@@ -1353,7 +1379,7 @@ html:has(body.display-page.display-dark) {
   width: 100%;
   margin: 0;
   color: color-mix(in srgb, var(--finish-ink, #5c4038) 62%, #8a7e74);
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: Fraunces, Georgia, "Times New Roman", serif;
   font-size: clamp(1.2rem, 2.8vw, 2.2rem);
   font-weight: 400;
   letter-spacing: 0.02em;
@@ -1374,7 +1400,7 @@ html:has(body.display-page.display-dark) {
   display: block;
   max-width: 12ch;
   margin: 0 auto;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: Fraunces, Georgia, "Times New Roman", serif;
   font-size: clamp(2.8rem, 7.5vw, 6.5rem);
   font-weight: 400;
   letter-spacing: -0.02em;
@@ -1752,24 +1778,30 @@ html:has(body.display-page.display-dark) {
   }
 
   .orientation-notice strong {
-    margin-top: 16px;
-    font-size: clamp(2rem, 10vw, 4rem);
-    text-transform: uppercase;
+    margin-top: 28px;
+    font-family: Fraunces, Georgia, "Times New Roman", serif;
+    font-size: clamp(1.4rem, 6vw, 2rem);
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
   }
 
   .orientation-notice p {
-    max-width: 28ch;
-    margin: 12px 0 0;
+    max-width: 30ch;
+    margin: 10px 0 0;
     color: #94a3b8;
-    font-size: 1.1rem;
+    font-family: "Libre Franklin", system-ui, sans-serif;
+    font-size: 1rem;
+    line-height: 1.5;
   }
 
   .rotate-phone {
     display: block;
-    color: #60a5fa;
-    font-size: 7rem;
-    font-weight: 900;
-    line-height: 1;
+    width: 44px;
+    height: 78px;
+    border: 1.5px solid currentColor;
+    border-radius: 9px;
+    color: #a8a29e;
     animation: rotate-hint 1.8s ease-in-out infinite;
   }
 
@@ -1867,7 +1899,8 @@ html:has(body.display-page.display-dark) {
   }
 
   .timer-giant {
-    font-size: 25vw;
+    font-size: clamp(3rem, min(25vw, 100vh - 105px), 25vw);
+    font-size: clamp(3rem, min(25vw, 100dvh - 105px), 25vw);
   }
 }
 
@@ -2401,7 +2434,8 @@ html:has(body.control-page) {
   color: #111827;
 }
 
-.control-page .form-error {
+.control-page .form-error,
+.display-page.display-ward .form-error {
   color: #b91c1c !important;
 }
 

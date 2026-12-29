@@ -44,43 +44,49 @@
     }
   }
 
+  // Últimas salas controladas en este dispositivo, la más reciente primero. En
+  // localStorage para que sobrevivan a cerrar la app (sessionStorage se borraba).
+  const CONTROL_ROOMS_KEY = "pulpit-control-rooms";
+  const CONTROL_ROOMS_LIMIT = 5;
+
+  function readStoredControlRooms() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CONTROL_ROOMS_KEY));
+      return Array.isArray(saved) ? saved.filter((room) => room?.pin && room?.token) : [];
+    } catch {
+      return [];
+    }
+  }
+
   function readStoredControlToken(pin) {
     const clean = cleanPin(pin);
-    if (!clean) return "";
-    try {
-      return String(sessionStorage.getItem(`pulpit-control-token:${clean}`) || "");
-    } catch {
-      return "";
-    }
+    return readStoredControlRooms().find((room) => room.pin === clean)?.token || "";
   }
 
   function storeControlToken(pin, token) {
     const clean = cleanPin(pin);
     if (!clean || !token) return;
+    const others = readStoredControlRooms().filter((room) => room.pin !== clean);
     try {
-      sessionStorage.setItem(`pulpit-control-token:${clean}`, token);
+      localStorage.setItem(
+        CONTROL_ROOMS_KEY,
+        JSON.stringify([{ pin: clean, token }, ...others].slice(0, CONTROL_ROOMS_LIMIT)),
+      );
     } catch {
-      // sin sessionStorage
+      // sin localStorage
     }
   }
 
-  function clearControlToken(pin) {
-    const clean = cleanPin(pin);
-    if (!clean) return;
-    try {
-      sessionStorage.removeItem(`pulpit-control-token:${clean}`);
-    } catch {
-      // sin sessionStorage
-    }
-  }
-
-  function createTimerClient({ onState, onConnection, role = "display" }) {
+  function createTimerClient({ onState, onConnection, onKicked, role = "display" }) {
     const socket = io();
     let pin = null;
     let controlToken = null;
     let clientRole = role === "control" ? "control" : "display";
     let state = null;
     let serverOffset = 0;
+    let joined = false;
+    let rejoinTimer = 0;
+    let kickReason = "";
 
     function receiveState(nextState) {
       state = nextState;
@@ -99,6 +105,7 @@
             pin = result.pin;
             controlToken = result.controlToken;
             clientRole = "control";
+            joined = true;
             storeControlToken(pin, controlToken);
             receiveState(result.state);
             startWarmupKeepAlive();
@@ -124,11 +131,14 @@
             pin,
             role: nextRole,
             controlToken: controlToken || undefined,
+            // Permite recrear la sala si el servidor se reinició.
+            state: joined && nextRole === "control" ? state : undefined,
           },
           (result) => {
             if (result?.ok) {
               pin = result.pin;
               clientRole = result.role;
+              joined = true;
               if (result.controlToken) {
                 controlToken = result.controlToken;
                 storeControlToken(pin, controlToken);
@@ -143,9 +153,11 @@
     }
 
     function leave() {
+      joined = false;
+      clearTimeout(rejoinTimer);
       return new Promise((resolve) => {
         socket.emit("room:leave", () => {
-          // Conserva el token en sessionStorage para poder volver a la misma sala.
+          // Conserva el token guardado para poder volver a la misma sala.
           pin = null;
           controlToken = null;
           state = null;
@@ -154,16 +166,32 @@
       });
     }
 
+    // Tras reconectar solo está "en línea" si de verdad volvió a su sala. La
+    // pantalla reintenta mientras el control recrea la sala.
+    async function rejoin() {
+      const result = await join(pin, { role: clientRole, controlToken });
+      if (!joined || !socket.connected) return;
+      onConnection?.(Boolean(result?.ok));
+      if (!result?.ok) rejoinTimer = setTimeout(rejoin, 2000);
+    }
+
     socket.on("connect", () => {
-      onConnection?.(true);
-      if (!pin) return;
-      if (clientRole === "control") {
-        join(pin, { role: "control", controlToken });
-      } else {
-        join(pin, { role: "display" });
-      }
+      clearTimeout(rejoinTimer);
+      if (joined) rejoin();
+      else onConnection?.(true);
     });
-    socket.on("disconnect", () => onConnection?.(false));
+    socket.on("server:kick", (payload) => {
+      kickReason = String(payload?.reason || "Desconectado por el administrador.");
+    });
+    socket.on("disconnect", (reason) => {
+      clearTimeout(rejoinTimer);
+      onConnection?.(false);
+      // Si el servidor lo sacó, vuelve a conectarse pero sin entrar a la sala.
+      if (reason !== "io server disconnect") return;
+      joined = false;
+      socket.connect();
+      onKicked?.(kickReason);
+    });
     socket.on("timer:state", receiveState);
 
     return {
@@ -225,10 +253,6 @@
 
   function pinFromUrl() {
     return cleanPin(new URLSearchParams(window.location.search).get("pin"));
-  }
-
-  function keyFromUrl() {
-    return String(new URLSearchParams(window.location.search).get("key") ?? "").trim();
   }
 
   function shouldCreateFromUrl() {
@@ -388,11 +412,11 @@
     formatTime,
     getShareOrigin,
     hasSeenEntry,
-    keyFromUrl,
     markEntrySeen,
     normalizeUnitText,
     pinFromUrl,
     prepareShareOrigin,
+    readStoredControlRooms,
     readStoredControlToken,
     readStoredDisplayPin,
     readThemePreference,

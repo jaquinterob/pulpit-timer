@@ -296,46 +296,9 @@ html.tower-html {
   display: none !important;
 }
 
-.tower-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.tower-updated {
-  margin: 0;
-  color: var(--tower-muted);
-  font-size: 0.9rem;
-}
-
-.tower-toolbar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.tower-toolbar-actions .button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-}
-
-.tower-auto {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #57534e;
-  font-size: 0.9rem;
-}
-
 .tower-stats {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 14px;
 }
@@ -372,11 +335,6 @@ html.tower-html {
   font-size: 0.85rem;
 }
 
-.tower-grid {
-  display: grid;
-  gap: 14px;
-}
-
 .tower-card-head {
   display: flex;
   align-items: center;
@@ -395,37 +353,6 @@ html.tower-html {
   font-weight: 500;
 }
 
-.tower-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 28px;
-  min-height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--tower-soft);
-  color: #44403c;
-  font-size: 0.85rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.tower-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.tower-purge {
-  min-height: 34px;
-  padding: 0 10px;
-  font-size: 0.85rem;
-}
-
-.tower-purge:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
 .tower-rooms {
   display: grid;
   gap: 10px;
@@ -441,12 +368,6 @@ html.tower-html {
   background: rgba(251, 250, 247, 0.9);
 }
 
-.tower-room.is-inactive {
-  border-style: dashed;
-  background: rgba(245, 245, 244, 0.7);
-  opacity: 0.92;
-}
-
 .tower-room-top {
   display: flex;
   flex-wrap: wrap;
@@ -459,12 +380,6 @@ html.tower-html {
   font-family: Fraunces, Cinzel, Georgia, serif;
   font-size: 1.15rem;
   letter-spacing: 0.12em;
-}
-
-.tower-room-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .tower-badge {
@@ -485,46 +400,6 @@ html.tower-html {
   background: rgba(220, 252, 231, 0.7);
 }
 
-.tower-badge.is-blank {
-  border-color: #9a5348;
-  color: #9a5348;
-  background: rgba(254, 226, 226, 0.45);
-}
-
-.tower-badge.is-inactive {
-  border-color: var(--tower-soft);
-  color: var(--tower-muted);
-  background: rgba(231, 229, 228, 0.7);
-}
-
-.tower-room-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.tower-room-grid div {
-  min-width: 0;
-}
-
-.tower-room-grid span {
-  display: block;
-  color: var(--tower-muted);
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.tower-room-grid strong {
-  display: block;
-  margin-top: 2px;
-  font-size: 0.98rem;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .tower-room-foot {
   display: flex;
   flex-wrap: wrap;
@@ -533,22 +408,6 @@ html.tower-html {
   gap: 10px;
   padding-top: 4px;
   border-top: 1px solid rgba(231, 229, 228, 0.9);
-}
-
-.tower-room-notes {
-  margin: 0;
-  flex: 1 1 180px;
-  color: var(--tower-muted);
-  font-size: 0.82rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@media (max-width: 720px) {
-  .tower-room-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 .tower-table-wrap {
@@ -583,39 +442,10 @@ html.tower-html {
   color: #44403c;
 }
 
-.tower-table .socket-id {
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .tower-empty {
   padding: 28px 12px !important;
   text-align: center;
   color: var(--tower-muted);
-}
-
-.tower-role {
-  display: inline-flex;
-  min-height: 24px;
-  align-items: center;
-  padding: 0 8px;
-  border: 1px solid var(--tower-line);
-  font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.tower-role.is-control {
-  border-color: #57534e;
-  background: #57534e;
-  color: #fafaf9;
-}
-
-.tower-role.is-display {
-  border-color: var(--tower-soft);
-  color: #44403c;
 }
 
 .tower-kick {
@@ -658,22 +488,6 @@ html.tower-html {
   width: 16px;
   height: 16px;
   flex: none;
-}
-
-@media (max-width: 1100px) {
-  .tower-stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 900px) {
-  .tower-stats {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .tower-room-grid {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 
 @media (max-width: 640px) {
@@ -728,7 +542,7 @@ html.tower-html {
   }
 
   .tower-stats {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
     gap: 8px;
   }
 
@@ -743,22 +557,6 @@ html.tower-html {
 
   .tower-stat small {
     overflow-wrap: anywhere;
-  }
-
-  .tower-toolbar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .tower-toolbar-actions {
-    width: 100%;
-  }
-
-  .tower-toolbar-actions .button {
-    flex: 1 1 auto;
-    justify-content: center;
-    min-height: 42px;
-    padding: 8px 10px;
   }
 
   .tower-card {
@@ -778,72 +576,16 @@ html.tower-html {
     font-size: 0.98rem;
   }
 
-  .tower-card-actions {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .tower-purge {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
   .tower-room {
     min-width: 0;
     max-width: 100%;
     box-sizing: border-box;
   }
 
-  .tower-room-top {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-  }
-
-  .tower-room-meta {
-    width: 100%;
-  }
-
-  /* Filas tipo Identidad: etiqueta | valor, caben a lo ancho */
-  .tower-room-grid {
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
-
-  .tower-room-grid div {
-    display: grid;
-    grid-template-columns: 5.5rem minmax(0, 1fr);
-    align-items: baseline;
-    gap: 8px;
-  }
-
-  .tower-room-grid span {
-    margin: 0;
-    line-height: 1.2;
-  }
-
-  .tower-room-grid strong {
-    margin: 0;
-    font-size: 0.92rem;
-    white-space: normal;
-    overflow: visible;
-    text-overflow: unset;
-    overflow-wrap: anywhere;
-  }
-
   .tower-room-foot {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
-  }
-
-  .tower-room-notes {
-    flex: none;
-    width: 100%;
-    white-space: normal;
-    overflow: visible;
-    text-overflow: unset;
-    line-height: 1.35;
   }
 
   .tower-room-foot .tower-kick {
@@ -867,9 +609,6 @@ html.tower-html {
     padding: 8px 6px;
   }
 
-  .tower-table .socket-id {
-    max-width: 72px;
-  }
 }
 
 @media (max-width: 400px) {
@@ -885,4 +624,117 @@ html.tower-html {
   .tower-clock {
     font-size: 0.75rem;
   }
+}
+
+/* Salas: nombre, estado y tiempo arriba; debajo, quién está conectado. */
+.tower-card + .tower-card {
+  margin-top: 14px;
+}
+
+.tower-rooms {
+  max-height: none;
+}
+
+.tower-room-name {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.tower-room-name strong {
+  display: block;
+  font-family: Fraunces, Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.tower-room-pin {
+  color: var(--tower-muted);
+  font-family: inherit;
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+}
+
+.tower-room-time {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tower-room-time strong {
+  display: block;
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.tower-room-time span,
+.tower-device span,
+.tower-room-foot span,
+.tower-note {
+  color: var(--tower-muted);
+  font-size: 0.88rem;
+}
+
+.tower-room-notice {
+  margin: 0;
+  padding: 8px 10px;
+  background: #f1ece2;
+  color: #57534e;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.tower-device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding-top: 8px;
+  border-top: 1px solid #e7e5e4;
+}
+
+.tower-device .tower-kick {
+  margin-left: auto;
+}
+
+.tower-kick {
+  min-height: 40px;
+}
+
+.tower-details summary {
+  min-height: 28px;
+  font-family: Fraunces, Georgia, serif;
+  font-size: 1.05rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tower-note {
+  margin: 10px 0;
+  line-height: 1.45;
+}
+
+.tower-details .button {
+  margin-top: 12px;
+}
+
+.tower-facts {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.tower-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tower-facts dt {
+  color: var(--tower-muted);
+}
+
+.tower-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
 }

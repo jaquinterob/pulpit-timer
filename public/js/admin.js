@@ -9,31 +9,15 @@
   const loginError = document.querySelector("#login-error");
 
   const adminPanel = document.querySelector("#admin-panel");
-  const refreshButton = document.querySelector("#refresh-button");
   const logoutButton = document.querySelector("#logout-button");
-  const autoRefresh = document.querySelector("#auto-refresh");
   const panelError = document.querySelector("#panel-error");
-  const connectionsBody = document.querySelector("#connections-body");
   const roomsList = document.querySelector("#rooms-list");
-  const adminStatus = document.querySelector("#admin-status");
-  const towerClock = document.querySelector("#tower-clock");
-  const towerUpdated = document.querySelector("#tower-updated");
-
-  const statUptime = document.querySelector("#stat-uptime");
-  const statEnv = document.querySelector("#stat-env");
-  const statSockets = document.querySelector("#stat-sockets");
-  const statEngine = document.querySelector("#stat-engine");
-  const statRoles = document.querySelector("#stat-roles");
-  const statRooms = document.querySelector("#stat-rooms");
-  const statMemory = document.querySelector("#stat-memory");
-  const statWarmup = document.querySelector("#stat-warmup");
-  const statWarmupDetail = document.querySelector("#stat-warmup-detail");
-  const roomsCount = document.querySelector("#rooms-count");
-  const sessionsCount = document.querySelector("#sessions-count");
-  const warmupCount = document.querySelector("#warmup-count");
-  const warmupBody = document.querySelector("#warmup-body");
-  const statRoomsDetail = document.querySelector("#stat-rooms-detail");
+  const emptyRooms = document.querySelector("#empty-rooms");
+  const emptyList = document.querySelector("#empty-list");
   const purgeInactiveButton = document.querySelector("#purge-inactive-button");
+  const warmupBody = document.querySelector("#warmup-body");
+  const adminStatus = document.querySelector("#admin-status");
+  const towerUpdated = document.querySelector("#tower-updated");
 
   let token = null;
   try {
@@ -43,7 +27,6 @@
   }
 
   let refreshTimer = null;
-  let clockTimer = null;
 
   function setToken(nextToken) {
     token = nextToken;
@@ -76,60 +59,48 @@
     return data;
   }
 
+  function setText(selector, value) {
+    document.querySelector(selector).textContent = value;
+  }
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function plural(count, one, many) {
+    return `${count} ${count === 1 ? one : many}`;
+  }
+
   function formatDuration(ms) {
-    const total = Math.max(0, Math.floor(Number(ms) / 1000));
-    const hours = Math.floor(total / 3600);
-    const minutes = Math.floor((total % 3600) / 60);
-    const seconds = total % 60;
-    if (hours > 0) return `${hours}h ${minutes}m`;
-    if (minutes > 0) return `${minutes}m ${seconds}s`;
-    return `${seconds}s`;
+    const minutes = Math.floor(Math.max(0, Number(ms) || 0) / 60_000);
+    if (minutes < 1) return "menos de un minuto";
+    if (minutes < 60) return `${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} h ${minutes % 60} min`;
+    return plural(Math.floor(hours / 24), "día", "días");
   }
 
   function formatClock(ms) {
     const total = Math.max(0, Math.ceil(Number(ms) / 1000));
     const minutes = Math.floor(total / 60);
-    const seconds = total % 60;
-    return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+    return `${String(minutes).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
   }
 
-  function roleLabel(role) {
-    if (role === "control") return "Control";
-    if (role === "display") return "Display";
-    return "Idle";
-  }
-
-  function formatRelative(iso) {
-    if (!iso) return "—";
-    const then = Date.parse(iso);
-    if (!Number.isFinite(then)) return "—";
-    const deltaSec = Math.max(0, Math.round((Date.now() - then) / 1000));
-    if (deltaSec < 5) return "ahora";
-    if (deltaSec < 60) return `hace ${deltaSec}s`;
-    if (deltaSec < 3600) return `hace ${Math.floor(deltaSec / 60)}m`;
-    return `hace ${Math.floor(deltaSec / 3600)}h`;
-  }
-
-  function shortUa(ua) {
-    const value = String(ua || "").trim();
-    if (!value) return "—";
-    if (/pulpit|keep-?alive/i.test(value)) return "Keep-alive";
-    if (/iPhone|iPad/i.test(value)) return "iOS";
+  function visitorLabel(ua) {
+    const value = String(ua || "");
+    if (/iPhone|iPad/i.test(value)) return "iPhone o iPad";
     if (/Android/i.test(value)) return "Android";
-    if (/Chrome/i.test(value)) return "Chrome";
-    if (/Safari/i.test(value)) return "Safari";
-    if (/Firefox/i.test(value)) return "Firefox";
-    if (/curl|node-fetch|undici|axios/i.test(value)) return "Bot/script";
-    return value.slice(0, 28);
+    if (/Mozilla/i.test(value)) return "Computador";
+    return "Aviso automático";
   }
 
-  function tickClock() {
-    if (!towerClock) return;
-    towerClock.textContent = new Date().toLocaleTimeString("es-CO", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
+  function setStatus(text, live) {
+    adminStatus.textContent = text;
+    adminStatus.classList.toggle("is-live", live);
+    adminStatus.classList.toggle("is-locked", !live);
   }
 
   function showLogin() {
@@ -139,9 +110,9 @@
     loginCard.style.display = "";
     adminPanel.hidden = true;
     adminPanel.classList.add("is-hidden");
-    adminStatus.textContent = "Bloqueado";
-    adminStatus.classList.add("is-locked");
-    adminStatus.classList.remove("is-live");
+    logoutButton.hidden = true;
+    towerUpdated.textContent = "";
+    setStatus("Bloqueado", false);
   }
 
   function showPanel() {
@@ -150,282 +121,137 @@
     loginCard.style.display = "none";
     adminPanel.hidden = false;
     adminPanel.classList.remove("is-hidden");
-    adminStatus.textContent = "En vivo";
-    adminStatus.classList.add("is-live");
-    adminStatus.classList.remove("is-locked");
+    logoutButton.hidden = false;
     loadTower();
-    syncRefreshTimer();
-  }
-
-  function stopRefresh() {
-    if (refreshTimer) {
-      clearInterval(refreshTimer);
-      refreshTimer = null;
-    }
-  }
-
-  function syncRefreshTimer() {
     stopRefresh();
-    if (!autoRefresh?.checked || adminPanel.hidden) return;
     refreshTimer = setInterval(loadTower, REFRESH_MS);
   }
 
-  function renderRooms(rooms) {
-    const inactiveCount = rooms.filter((room) => room.inactive).length;
-    roomsCount.textContent = String(rooms.length);
-    if (purgeInactiveButton) {
-      purgeInactiveButton.disabled = inactiveCount === 0;
-      purgeInactiveButton.title =
-        inactiveCount === 0
-          ? "No hay salas inactivas"
-          : `Eliminar ${inactiveCount} sala${inactiveCount === 1 ? "" : "s"} sin sockets`;
-    }
-    roomsList.innerHTML = "";
-
-    if (rooms.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "tower-empty";
-      empty.textContent = "No hay salas en memoria.";
-      roomsList.appendChild(empty);
-      return;
-    }
-
-    for (const room of rooms) {
-      const card = document.createElement("article");
-      card.className = `tower-room${room.inactive ? " is-inactive" : ""}`;
-
-      const top = document.createElement("div");
-      top.className = "tower-room-top";
-
-      const pin = document.createElement("strong");
-      pin.className = "tower-room-pin";
-      pin.textContent = room.pin;
-
-      const meta = document.createElement("div");
-      meta.className = "tower-room-meta";
-
-      if (room.inactive) {
-        const inactive = document.createElement("span");
-        inactive.className = "tower-badge is-inactive";
-        inactive.textContent = "Inactiva";
-        meta.appendChild(inactive);
-      }
-
-      const state = document.createElement("span");
-      state.className = `tower-badge${room.isRunning ? " is-running" : ""}`;
-      state.textContent = room.isRunning ? "En curso" : "En espera";
-      meta.appendChild(state);
-
-      if (room.isBlank) {
-        const blank = document.createElement("span");
-        blank.className = "tower-badge is-blank";
-        blank.textContent = "Pantalla oculta";
-        meta.appendChild(blank);
-      }
-
-      top.appendChild(pin);
-      top.appendChild(meta);
-
-      const grid = document.createElement("div");
-      grid.className = "tower-room-grid";
-
-      const cells = [
-        ["Unidad", room.wardName || "—"],
-        ["Restante", formatClock(room.remainingMs)],
-        ["Duración", formatClock(room.durationMs)],
-        ["Edad", room.ageMs != null ? formatDuration(room.ageMs) : "—"],
-        ["Sockets", `${room.sockets} · ${room.controls}C / ${room.displays}D`],
-        ["Tema", room.theme === "dark" ? "Oscuro" : "Claro"],
-        ["Revisión", String(room.revision ?? 0)],
-        ["Mensaje", room.message ? room.message : "—"],
-      ];
-
-      for (const [label, value] of cells) {
-        const cell = document.createElement("div");
-        const span = document.createElement("span");
-        span.textContent = label;
-        const strong = document.createElement("strong");
-        strong.textContent = value;
-        strong.title = value;
-        cell.appendChild(span);
-        cell.appendChild(strong);
-        grid.appendChild(cell);
-      }
-
-      const foot = document.createElement("div");
-      foot.className = "tower-room-foot";
-
-      const details = document.createElement("p");
-      details.className = "tower-room-notes";
-      const thanks = room.finishThanks || "—";
-      const done = room.finishDone || "—";
-      details.textContent = `Cierre: “${thanks}” · “${done}”`;
-      details.title = details.textContent;
-
-      const deleteButton = document.createElement("button");
-      deleteButton.type = "button";
-      deleteButton.className = "tower-kick";
-      deleteButton.textContent = room.inactive ? "Eliminar" : "Cerrar sala";
-      deleteButton.addEventListener("click", () => deleteRoom(room.pin, room.inactive, deleteButton));
-
-      foot.append(details, deleteButton);
-
-      card.appendChild(top);
-      card.appendChild(grid);
-      card.appendChild(foot);
-      roomsList.appendChild(card);
-    }
-
-    window.PulpitIcons?.createIcons?.(roomsList);
+  function stopRefresh() {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
   }
 
-  function renderConnections(connections) {
-    sessionsCount.textContent = String(connections.length);
-    connectionsBody.innerHTML = "";
+  function roomState(room) {
+    if (room.isRunning) return "En curso";
+    if (room.remainingMs <= 0) return "Tiempo terminado";
+    return room.remainingMs < room.durationMs ? "En pausa" : "Lista para iniciar";
+  }
 
-    if (connections.length === 0) {
-      const row = document.createElement("tr");
-      const cell = document.createElement("td");
-      cell.colSpan = 6;
-      cell.className = "tower-empty";
-      cell.textContent = "No hay sesiones socket activas.";
-      row.appendChild(cell);
-      connectionsBody.appendChild(row);
-      return;
+  // Lo que conviene saber de una sala, en palabras; vacío si todo está normal.
+  function roomNotices(room) {
+    const notices = [];
+    if (!room.inactive && room.displays === 0) notices.push("Falta conectar la pantalla del púlpito.");
+    if (!room.inactive && room.controls === 0) {
+      notices.push("El control no está conectado. El tiempo sigue, pero nadie puede cambiarlo.");
+    }
+    if (room.isBlank) notices.push("La pantalla del púlpito está oculta.");
+    if (room.message) notices.push(`Mensaje en pantalla: “${room.message}”`);
+    return notices;
+  }
+
+  function actionButton(label, onClick) {
+    const button = element("button", "tower-kick", label);
+    button.type = "button";
+    button.addEventListener("click", () => onClick(button));
+    return button;
+  }
+
+  function renderRoom(room, devices) {
+    const card = element("article", "tower-room");
+
+    const top = element("div", "tower-room-top");
+    const name = element("div", "tower-room-name");
+    name.append(
+      element("strong", "", room.wardName || "Sin nombre"),
+      element("span", "tower-room-pin", `Código ${room.pin}`),
+    );
+    const time = element("div", "tower-room-time");
+    time.append(
+      element("strong", "", formatClock(room.remainingMs)),
+      element("span", "", `de ${formatClock(room.durationMs)}`),
+    );
+    top.append(
+      name,
+      element("span", `tower-badge${room.isRunning ? " is-running" : ""}`, roomState(room)),
+      time,
+    );
+    card.append(top);
+
+    for (const notice of roomNotices(room)) card.append(element("p", "tower-room-notice", notice));
+
+    for (const device of devices) {
+      const role = device.role === "control" ? "Control" : "Pantalla del púlpito";
+      const row = element("div", "tower-device");
+      row.append(
+        element("strong", "", role),
+        element("span", "", `conectado hace ${formatDuration(device.connectedForMs)}`),
+        actionButton("Desconectar", (button) => kickConnection(device.id, role, button)),
+      );
+      card.append(row);
     }
 
-    for (const connection of connections) {
-      const row = document.createElement("tr");
-
-      const pinCell = document.createElement("td");
-      pinCell.className = "mono";
-      pinCell.textContent = connection.pin || "—";
-
-      const roleCell = document.createElement("td");
-      const role = document.createElement("span");
-      role.className = `tower-role${
-        connection.role === "control"
-          ? " is-control"
-          : connection.role === "display"
-            ? " is-display"
-            : ""
-      }`;
-      role.textContent = roleLabel(connection.role);
-      roleCell.appendChild(role);
-
-      const addressCell = document.createElement("td");
-      addressCell.className = "mono";
-      addressCell.textContent = connection.address || "—";
-
-      const timeCell = document.createElement("td");
-      timeCell.className = "mono";
-      timeCell.textContent = formatDuration(connection.connectedForMs);
-
-      const idCell = document.createElement("td");
-      idCell.className = "mono socket-id";
-      idCell.title = connection.id;
-      idCell.textContent = connection.id;
-
-      const actionCell = document.createElement("td");
-      const kickButton = document.createElement("button");
-      kickButton.type = "button";
-      kickButton.className = "tower-kick";
-      kickButton.textContent = "Expulsar";
-      kickButton.addEventListener("click", () => kickConnection(connection.id, kickButton));
-      actionCell.appendChild(kickButton);
-
-      row.append(pinCell, roleCell, addressCell, timeCell, idCell, actionCell);
-      connectionsBody.appendChild(row);
-    }
+    const foot = element("div", "tower-room-foot");
+    foot.append(
+      element("span", "", `Creada hace ${formatDuration(room.ageMs)}`),
+      actionButton(room.inactive ? "Eliminar" : "Cerrar sala", (button) => deleteRoom(room, button)),
+    );
+    card.append(foot);
+    return card;
   }
 
   function renderTower(data) {
-    const server = data.server || {};
-    const socket = data.socket || {};
-    const rooms = data.rooms || [];
-    const connections = data.connections || [];
+    const { server, socket, rooms, connections, warmup } = data;
+    const inUse = rooms.filter((room) => !room.inactive);
+    const empty = rooms.filter((room) => room.inactive);
+    const devicesIn = (pin) =>
+      connections
+        .filter((item) => item.pin === pin)
+        .sort((a, b) => String(a.role).localeCompare(String(b.role)));
 
-    statUptime.textContent = formatDuration((server.uptimeSec || 0) * 1000);
-    statEnv.textContent = server.env || "—";
-    statSockets.textContent = String(socket.sockets ?? 0);
-    statEngine.textContent = `engine ${socket.engineClients ?? "—"}`;
-    statRoles.textContent = `${socket.controls ?? 0} / ${socket.displays ?? 0}`;
-    const inactiveRooms = rooms.filter((room) => room.inactive).length;
-    const activeRooms = rooms.length - inactiveRooms;
-    statRooms.textContent = String(socket.roomsTracked ?? rooms.length);
-    if (statRoomsDetail) {
-      statRoomsDetail.textContent = `${activeRooms} activas · ${inactiveRooms} inactivas · mem ${
-        server.memory?.heapUsedMb ?? "—"
-      } MB`;
-    }
-    if (statMemory) {
-      statMemory.textContent = `mem ${server.memory?.heapUsedMb ?? "—"} MB`;
-    }
+    setText("#stat-rooms", inUse.length);
+    setText("#stat-rooms-detail", `de ${socket.maxRooms} permitidas al mismo tiempo`);
+    setText("#stat-devices", socket.controls + socket.displays);
+    setText(
+      "#stat-devices-detail",
+      `${plural(socket.controls, "control", "controles")} · ${plural(socket.displays, "pantalla", "pantallas")}`,
+    );
+    setText("#stat-server", "Funcionando");
+    setText("#stat-uptime", `encendido hace ${formatDuration(server.uptimeSec * 1000)}`);
+    towerUpdated.textContent = `Actualizado ${new Date(data.generatedAt).toLocaleTimeString("es-CO")}`;
 
-    towerUpdated.textContent = `Actualizado ${new Date(
-      data.generatedAt || Date.now(),
-    ).toLocaleTimeString("es-CO")}`;
+    roomsList.replaceChildren(
+      ...(inUse.length
+        ? inUse.map((room) => renderRoom(room, devicesIn(room.pin)))
+        : [element("p", "tower-empty", "Nadie está usando el temporizador en este momento.")]),
+    );
+    emptyRooms.hidden = empty.length === 0;
+    setText("#empty-count", empty.length);
+    emptyList.replaceChildren(...empty.map((room) => renderRoom(room, [])));
 
-    const warmup = data.warmup || {};
-    const recentWarm = Array.isArray(warmup.recent) ? warmup.recent : [];
-    if (statWarmup) statWarmup.textContent = String(warmup.total ?? 0);
-    if (statWarmupDetail) {
-      statWarmupDetail.textContent = warmup.lastAt
-        ? `último ${formatRelative(warmup.lastAt)}`
-        : "sin pings aún";
-    }
-    if (warmupCount) warmupCount.textContent = String(recentWarm.length);
-    renderWarmups(recentWarm);
-
-    renderRooms(rooms);
-    renderConnections(connections);
-  }
-
-  function renderWarmups(entries) {
-    if (!warmupBody) return;
-    warmupBody.replaceChildren();
-
-    if (!entries.length) {
-      const row = document.createElement("tr");
-      const cell = document.createElement("td");
-      cell.colSpan = 3;
-      cell.className = "tower-empty";
-      cell.textContent = "Sin pings warm todavía.";
-      row.appendChild(cell);
-      warmupBody.appendChild(row);
-      return;
-    }
-
-    for (const entry of entries) {
-      const row = document.createElement("tr");
-
-      const time = document.createElement("td");
-      time.className = "mono";
-      time.textContent = new Date(entry.at).toLocaleTimeString("es-CO", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      });
-      time.title = formatRelative(entry.at);
-
-      const ip = document.createElement("td");
-      ip.className = "mono";
-      ip.textContent = entry.ip || "—";
-
-      const client = document.createElement("td");
-      client.textContent = shortUa(entry.ua);
-      client.title = entry.ua || "";
-
-      row.append(time, ip, client);
-      warmupBody.appendChild(row);
-    }
+    setText("#fact-env", server.env === "production" ? "Publicado" : "Local (pruebas)");
+    setText("#fact-memory", `${server.memory.rssMb} MB`);
+    setText("#fact-idle", socket.idle);
+    setText("#fact-warmup", warmup.total);
+    warmupBody.replaceChildren(
+      ...warmup.recent.map((entry) => {
+        const row = element("tr");
+        row.append(
+          element("td", "mono", new Date(entry.at).toLocaleTimeString("es-CO")),
+          element("td", "", visitorLabel(entry.ua)),
+          element("td", "mono", entry.ip),
+        );
+        return row;
+      }),
+    );
   }
 
   async function loadTower() {
-    panelError.textContent = "";
     try {
       const data = await api("/api/admin/tower");
       renderTower(data);
+      setStatus("En vivo", true);
+      panelError.textContent = "";
     } catch (error) {
       if (error.status === 401 || /no autorizado|expir/i.test(String(error.message))) {
         setToken(null);
@@ -433,11 +259,13 @@
         loginError.textContent = "Tu sesión expiró. Vuelve a entrar.";
         return;
       }
-      panelError.textContent = error.message;
+      setStatus("Sin conexión", false);
+      panelError.textContent = "No se pudo actualizar. Los datos pueden estar viejos; reintentando…";
     }
   }
 
-  async function kickConnection(socketId, button) {
+  async function kickConnection(socketId, role, button) {
+    if (!window.confirm(`¿Desconectar este dispositivo (${role})? Podrá volver a entrar.`)) return;
     button.disabled = true;
     panelError.textContent = "";
     try {
@@ -452,10 +280,12 @@
     }
   }
 
-  async function deleteRoom(pin, inactive, button) {
-    const confirmText = inactive
-      ? `¿Eliminar la sala inactiva ${pin}?`
-      : `La sala ${pin} tiene sesiones activas. ¿Expulsar a todos y cerrarla?`;
+  async function deleteRoom(room, button) {
+    const { pin } = room;
+    const confirmText = room.inactive
+      ? `¿Eliminar la sala vacía ${pin}?`
+      : `¿Cerrar la sala ${pin}? Se desconectan ${plural(room.sockets, "dispositivo", "dispositivos")} ` +
+        "y el temporizador se quita de la pantalla del púlpito. El celular de control podrá volver a abrirla.";
     if (!window.confirm(confirmText)) return;
 
     button.disabled = true;
@@ -473,19 +303,15 @@
   }
 
   async function purgeInactive() {
-    if (!window.confirm("¿Eliminar todas las salas sin sockets conectados?")) return;
+    if (!window.confirm("¿Eliminar todas las salas vacías?")) return;
     purgeInactiveButton.disabled = true;
-    panelError.textContent = "";
     try {
-      const result = await api("/api/admin/rooms/purge-inactive", { method: "POST" });
+      await api("/api/admin/rooms/purge-inactive", { method: "POST" });
       await loadTower();
-      if (result.count === 0) {
-        panelError.textContent = "No había salas inactivas.";
-      }
     } catch (error) {
-      purgeInactiveButton.disabled = false;
       panelError.textContent = error.message;
     }
+    purgeInactiveButton.disabled = false;
   }
 
   loginForm.addEventListener("submit", async (event) => {
@@ -507,9 +333,7 @@
     }
   });
 
-  refreshButton.addEventListener("click", loadTower);
-  purgeInactiveButton?.addEventListener("click", purgeInactive);
-  autoRefresh?.addEventListener("change", syncRefreshTimer);
+  purgeInactiveButton.addEventListener("click", purgeInactive);
 
   logoutButton.addEventListener("click", async () => {
     try {
@@ -521,14 +345,6 @@
     showLogin();
   });
 
-  tickClock();
-  clockTimer = setInterval(tickClock, 1000);
-
   if (token) showPanel();
   else showLogin();
-
-  window.addEventListener("beforeunload", () => {
-    stopRefresh();
-    if (clockTimer) clearInterval(clockTimer);
-  });
 })();

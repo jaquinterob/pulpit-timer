@@ -43,9 +43,28 @@ let joining = false;
 
 function isStandaloneDisplay() {
   return (
+    window.navigator.standalone === true ||
     window.matchMedia("(display-mode: standalone)").matches ||
-    window.navigator.standalone === true
+    // Instalada en Android abre en "fullscreen"; ese modo también se activa al
+    // usar el botón de pantalla completa, y eso no es estar instalada.
+    (window.matchMedia("(display-mode: fullscreen)").matches && !fullscreenElement())
   );
+}
+
+function fullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement;
+}
+
+// En pantalla completa (Android) o instalada (iPhone y Android) solo queda el
+// temporizador. Los botones aparecen unos segundos al tocar la pantalla.
+let controlsTimer = 0;
+
+function revealControls() {
+  window.clearTimeout(controlsTimer);
+  document.body.classList.add("show-controls");
+  controlsTimer = window.setTimeout(() => {
+    document.body.classList.remove("show-controls");
+  }, 4000);
 }
 
 function canUseNativeFullscreen() {
@@ -145,7 +164,26 @@ function updateScreenMessage(value) {
   }
 }
 
+// Evita que el dispositivo del púlpito se apague solo durante la reunión.
+// Solo existe en HTTPS o localhost; el sistema lo suelta al ocultar la página.
+let wakeLock = null;
+
+async function keepScreenOn() {
+  if (!navigator.wakeLock || document.hidden) return;
+  if (displayPanel.classList.contains("is-hidden")) return;
+  if (wakeLock && !wakeLock.released) return;
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+  } catch {
+    // Batería baja o sin permiso: se reintenta al tocar la pantalla o volver.
+  }
+}
+
+document.addEventListener("visibilitychange", keepScreenOn);
+document.addEventListener("pointerdown", keepScreenOn);
+
 async function showJoinPanel() {
+  wakeLock?.release().catch(() => {});
   joinError.textContent = "";
   await client.leave();
   displayPanel.classList.add("is-hidden");
@@ -186,11 +224,14 @@ async function enterFullscreen() {
 
   try {
     await requestFullscreen.call(page, { navigationUI: "hide" });
-    if (screen.orientation?.lock) {
-      await screen.orientation.lock("landscape");
-    }
   } catch {
-    showIosFullscreenHint();
+    return; // El navegador no lo permitió; el botón sigue disponible.
+  }
+
+  try {
+    await screen.orientation?.lock?.("landscape");
+  } catch {
+    // iPad y computadores no dejan fijar la orientación: no es un error.
   }
 }
 
@@ -211,6 +252,11 @@ async function toggleFullscreen() {
 }
 
 function updateFullscreenButton() {
+  document.body.classList.toggle(
+    "is-immersive",
+    isStandaloneDisplay() || Boolean(fullscreenElement()),
+  );
+
   if (isStandaloneDisplay()) {
     fullscreenButton.classList.add("is-hidden");
     fullscreenButton.hidden = true;
@@ -236,6 +282,7 @@ function activateDisplay() {
 }
 
 fullscreenButton.addEventListener("click", activateDisplay);
+document.querySelector(".display-shell").addEventListener("click", revealControls);
 changeRoomButton.addEventListener("click", showJoinPanel);
 iosFullscreenDismiss?.addEventListener("click", hideIosFullscreenHint);
 iosFullscreenHint?.addEventListener("click", (event) => {
@@ -260,6 +307,10 @@ function flashDurationChange() {
 }
 
 const client = createTimerClient({
+  async onKicked(reason) {
+    await showJoinPanel();
+    joinError.textContent = reason;
+  },
   role: "display",
   onConnection: (connected) => {
     updateConnectionBadge(displayConnectionStatus, connected);
@@ -351,6 +402,8 @@ async function enterRoom(rawPin) {
   storeDisplayPin(result.pin);
   joinPanel.classList.add("is-hidden");
   displayPanel.classList.remove("is-hidden");
+  revealControls();
+  void keepScreenOn();
   history.replaceState(null, "", `?pin=${encodeURIComponent(result.pin)}`);
 }
 

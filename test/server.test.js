@@ -1,15 +1,20 @@
 const { after, before, test } = require("node:test");
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const { io: createClient } = require("socket.io-client");
+
+// Credenciales al azar para cada corrida; se definen antes de cargar el servidor.
+process.env.ADMIN_USER = "prueba";
+process.env.ADMIN_PASSWORD = crypto.randomBytes(12).toString("hex");
 const { createTimerServer, normalizePin } = require("../server");
 
 let server;
 let baseUrl;
 const clients = [];
 
-function connectClient() {
+function connectClient(url = baseUrl) {
   return new Promise((resolve, reject) => {
-    const client = createClient(baseUrl, {
+    const client = createClient(url, {
       forceNew: true,
       transports: ["websocket"],
     });
@@ -252,7 +257,7 @@ test("torre de control admin requiere autenticación y reporta sockets", async (
   const login = await fetch(`${baseUrl}/api/admin/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ user: "SA", password: "qwe123" }),
+    body: JSON.stringify({ user: process.env.ADMIN_USER, password: process.env.ADMIN_PASSWORD }),
   });
   assert.equal(login.status, 200);
   const { token } = await login.json();
@@ -305,4 +310,110 @@ test("torre de control admin requiere autenticación y reporta sockets", async (
     clean.rooms.some((room) => room.pin === created.pin),
     false,
   );
+});
+
+test("sumar o quitar un minuto no detiene ni reinicia el discurso en curso", async () => {
+  const control = await connectClient();
+  await createRoom(control);
+  control.emit("timer:start");
+  await nextState(control, (state) => state.isRunning);
+
+  control.emit("timer:adjust", 60_000);
+  const added = await nextState(control, (state) => state.durationMs === 540_000);
+  assert.equal(added.isRunning, true);
+  assert.ok(added.remainingMs > 535_000 && added.remainingMs <= 540_000);
+
+  control.emit("timer:adjust", -60_000);
+  const removed = await nextState(control, (state) => state.durationMs === 480_000);
+  assert.equal(removed.isRunning, true);
+  assert.ok(removed.remainingMs > 475_000 && removed.remainingMs <= 480_000);
+
+  control.emit("timer:set", 30_000);
+  await nextState(control, (state) => state.durationMs === 30_000);
+  const rejected = new Promise((resolve) => control.once("room:error", resolve));
+  control.emit("timer:adjust", -60_000);
+  assert.match(await rejected, /suficiente tiempo/);
+});
+
+test("un mensaje mal formado no tumba el servidor", async () => {
+  const client = await connectClient();
+  await createRoom(client);
+  client.emit("room:join", { pin: "ABC" }, "no-es-funcion");
+  client.emit("room:join", null);
+  client.emit("branding:update", null);
+  client.emit("timer:message", { toString: 1 });
+  client.emit("room:create", null, null);
+  assert.equal((await createRoom(client)).ok, true);
+});
+
+test("el control recrea su sala con el estado previo si el servidor se reinició", async () => {
+  const control = await connectClient();
+  const created = await createRoom(control);
+  control.emit("branding:update", { wardName: "Barrio", finishThanks: "a", finishDone: "b" });
+  control.emit("timer:start");
+  const state = await nextState(control, (next) => next.isRunning);
+
+  server.rooms.delete(created.pin);
+  const display = await connectClient();
+  assert.equal((await joinRoom(display, { pin: created.pin, role: "display" })).ok, false);
+
+  const payload = { pin: created.pin, role: "control", controlToken: created.controlToken, state };
+  // Ni una llave inventada ni la llave válida de otra sala pueden quedarse con esta.
+  const other = await createRoom(await connectClient());
+  for (const forged of ["f".repeat(32), "f".repeat(96), other.controlToken]) {
+    assert.equal((await joinRoom(display, { ...payload, controlToken: forged })).ok, false);
+    assert.equal(server.rooms.has(created.pin), false);
+  }
+  const restored = await joinRoom(control, payload);
+  assert.equal(restored.ok, true);
+  assert.equal(restored.state.isRunning, true);
+  assert.equal(restored.state.branding.wardName, "Barrio");
+  assert.ok(Math.abs(restored.state.endsAt - state.endsAt) < 50);
+  assert.equal((await joinRoom(display, { pin: created.pin, role: "display" })).ok, true);
+  assert.equal((await joinRoom(display, { ...payload, controlToken: "f".repeat(32) })).ok, false);
+});
+
+test("respeta el máximo de salas sin cerrar las que están en uso", async (t) => {
+  const small = createTimerServer({ maxRooms: 2 });
+  await new Promise((resolve) => small.httpServer.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${small.httpServer.address().port}`;
+  t.after(() => small.io.close());
+  const [first, second, third, fourth] = await Promise.all(
+    Array.from({ length: 4 }, () => connectClient(url)),
+  );
+
+  const inUse = await createRoom(first);
+  const empty = await createRoom(second);
+  await new Promise((resolve) => second.emit("room:leave", null, resolve));
+
+  const replacement = await createRoom(third);
+  assert.equal(replacement.ok, true);
+  assert.deepEqual([...small.rooms.keys()], [inUse.pin, replacement.pin]);
+  assert.equal(small.rooms.has(empty.pin), false);
+  assert.equal((await createRoom(fourth)).ok, false);
+});
+
+test("frena los intentos de clave aunque se falsee la IP, y la creación masiva de salas", async (t) => {
+  const guarded = createTimerServer();
+  await new Promise((resolve) => guarded.httpServer.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${guarded.httpServer.address().port}`;
+  t.after(() => guarded.io.close());
+
+  const statuses = [];
+  for (let index = 0; index < 7; index += 1) {
+    const response = await fetch(`${url}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": `9.9.9.${index}` },
+      body: JSON.stringify({ user: process.env.ADMIN_USER, password: "no-es" }),
+    });
+    statuses.push(response.status);
+  }
+  assert.deepEqual(statuses, [401, 401, 401, 401, 401, 429, 429]);
+
+  const client = await connectClient(url);
+  let created = 0;
+  for (let index = 0; index < 40; index += 1) {
+    if ((await createRoom(client)).ok) created += 1;
+  }
+  assert.equal(created, 30);
 });

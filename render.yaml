@@ -10,6 +10,10 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: ROOM_SECRET
+        generateValue: true
+      - key: MAX_ROOMS
+        value: 100
       - key: ADMIN_USER
         sync: false
       - key: ADMIN_PASSWORD

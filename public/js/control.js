@@ -5,10 +5,10 @@ const {
   displayShareUrl,
   displayUnitLabel,
   getShareOrigin,
-  keyFromUrl,
   normalizeUnitText,
   pinFromUrl,
   prepareShareOrigin,
+  readStoredControlRooms,
   readStoredControlToken,
   readThemePreference,
   shouldCreateFromUrl,
@@ -340,14 +340,6 @@ async function copyDisplayLink(targetStatus = shareStatus) {
   }
 }
 
-function controlUrl(pin, token) {
-  const params = new URLSearchParams({
-    pin,
-    key: token,
-  });
-  return `?${params.toString()}`;
-}
-
 async function showJoinPanel() {
   const lastPin = cleanPin(client.getPin() || pinInput.value);
   joinError.textContent = "";
@@ -363,6 +355,10 @@ async function showJoinPanel() {
 }
 
 const client = createTimerClient({
+  async onKicked(reason) {
+    await showJoinPanel();
+    joinError.textContent = reason;
+  },
   role: "control",
   onConnection: syncConnectionBadge,
   onState: (state) => {
@@ -386,13 +382,6 @@ const client = createTimerClient({
     lastScreenMessage = state.message;
   },
 });
-
-function currentDurationMinutes() {
-  const state = client.getState();
-  if (state?.durationMs) return Math.max(1, Math.round(state.durationMs / 60_000));
-  if (durationChips?.dataset.minutes) return Number(durationChips.dataset.minutes) || 8;
-  return durationLiveMinutes || 8;
-}
 
 function flashDurationSelection(minutes, { fromPreset = false } = {}) {
   if (!durationChips) return;
@@ -460,6 +449,12 @@ function setDurationMinutes(minutes, { fromPreset = false } = {}) {
   client.socket.emit("timer:set", next * 60_000);
 }
 
+// Suma o quita un minuto sin detener ni reiniciar un discurso en curso.
+function adjustDurationMinutes(delta) {
+  if (timeError) timeError.textContent = "";
+  client.socket.emit("timer:adjust", delta * 60_000);
+}
+
 renderTimer({ client, timerElement, labelElement: timerLabel });
 
 function updateControlMeter() {
@@ -513,11 +508,8 @@ function activateControlRoom(result, options = {}) {
   updateShareLinks(result.pin);
   shareStatus.textContent = "";
   storeControlToken(result.pin, result.controlToken || client.getControlToken());
-  history.replaceState(
-    null,
-    "",
-    controlUrl(result.pin, result.controlToken || client.getControlToken()),
-  );
+  // Solo el código: la llave se queda guardada en este celular, nunca en el enlace.
+  history.replaceState(null, "", `?pin=${encodeURIComponent(result.pin)}`);
   if (options.needShare) markNeedShare(result.pin);
   syncThemePreferenceToRoom();
   showShareGate(result.pin);
@@ -574,7 +566,7 @@ async function enterRoom(rawPin, options = {}) {
 
   const result = await client.join(pin, {
     role: "control",
-    controlToken: options.controlToken || readStoredControlToken(pin) || keyFromUrl(),
+    controlToken: readStoredControlToken(pin),
   });
   setJoining(false);
 
@@ -675,11 +667,11 @@ if (durationChips) {
   });
 
   durationMinus?.addEventListener("click", () => {
-    setDurationMinutes(currentDurationMinutes() - 1);
+    adjustDurationMinutes(-1);
   });
 
   durationPlus?.addEventListener("click", () => {
-    setDurationMinutes(currentDurationMinutes() + 1);
+    adjustDurationMinutes(1);
   });
 }
 
@@ -783,19 +775,20 @@ client.socket.on("room:error", (message) => {
 });
 
 const initialPin = pinFromUrl();
-const initialKey = keyFromUrl();
 const initialWard = wardFromUrl();
 const wantsCreate = shouldCreateFromUrl();
 
 prepareShareOrigin().finally(() => {
   if (wantsCreate) {
     createControlRoom({ wardName: initialWard, needShare: true });
-  } else if (initialPin && (initialKey || readStoredControlToken(initialPin))) {
+  } else if (initialPin && readStoredControlToken(initialPin)) {
     pinInput.value = initialPin;
     enterRoom(initialPin, {
       wardName: initialWard,
-      controlToken: initialKey || readStoredControlToken(initialPin),
       needShare: false,
     });
+  } else {
+    // Al reabrir la app, deja lista la última sala: basta con tocar "Entrar".
+    pinInput.value = readStoredControlRooms()[0]?.pin || "";
   }
 });

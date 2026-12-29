@@ -1,5 +1,5 @@
 /* Pulpit Timer service worker — shell cache for installable PWA. */
-const CACHE_VERSION = "pulpit-timer-v8";
+const CACHE_VERSION = "pulpit-timer-v9";
 const PRECACHE = [
   "/",
   "/control",
@@ -28,6 +28,8 @@ function isBypass(url) {
   if (url.pathname.startsWith("/socket.io")) return true;
   if (url.pathname.startsWith("/api/")) return true;
   if (url.pathname === "/admin" || url.pathname.startsWith("/admin")) return true;
+  // Lleva la sala del púlpito: nunca desde caché.
+  if (url.pathname === "/display.webmanifest" && url.searchParams.has("pin")) return true;
   return false;
 }
 

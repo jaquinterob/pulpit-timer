@@ -417,3 +417,17 @@ test("frena los intentos de clave aunque se falsee la IP, y la creación masiva 
   }
   assert.equal(created, 30);
 });
+
+test("el ícono del púlpito guarda su sala y la pantalla distingue una sala sin abrir", async () => {
+  const start = async (query) =>
+    (await (await fetch(`${baseUrl}/display.webmanifest${query}`)).json()).start_url;
+  assert.equal(await start("?pin=abc234"), "/display?sala=ABC234");
+  assert.equal(await start("?pin=<x>"), "/display");
+  assert.equal(await start(""), "/display");
+
+  const display = await connectClient();
+  const result = await new Promise((resolve) =>
+    display.emit("room:join", { pin: "ZZZ999", role: "display" }, resolve),
+  );
+  assert.equal(result.notFound, true);
+});

@@ -5,6 +5,7 @@ const {
   displayShareUrl,
   displayUnitLabel,
   getShareOrigin,
+  hasSeenEntry,
   normalizeUnitText,
   pinFromUrl,
   prepareShareOrigin,
@@ -355,7 +356,7 @@ async function showJoinPanel() {
 }
 
 const client = createTimerClient({
-  async onKicked(reason) {
+  async onKicked({ reason }) {
     await showJoinPanel();
     joinError.textContent = reason;
   },
@@ -774,6 +775,9 @@ client.socket.on("room:error", (message) => {
   brandingStatus.textContent = message;
 });
 
+// El inicio reenvía aquí a quien ya lo vio; el enlace solo daría la vuelta.
+document.querySelector("#join-home-link").hidden = hasSeenEntry();
+
 const initialPin = pinFromUrl();
 const initialWard = wardFromUrl();
 const wantsCreate = shouldCreateFromUrl();
@@ -788,7 +792,9 @@ prepareShareOrigin().finally(() => {
       needShare: false,
     });
   } else {
-    // Al reabrir la app, deja lista la última sala: basta con tocar "Entrar".
-    pinInput.value = readStoredControlRooms()[0]?.pin || "";
+    // Al reabrir la app vuelve sola a la última sala, siempre con el mismo código.
+    const lastPin = readStoredControlRooms()[0]?.pin || "";
+    pinInput.value = lastPin;
+    if (lastPin && !initialPin) enterRoom(lastPin, { needShare: false });
   }
 });

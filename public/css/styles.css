@@ -697,17 +697,7 @@ input:focus {
 }
 
 .display-page.display-ward .finish-veil {
-  background:
-    radial-gradient(
-      circle at 50% 46%,
-      color-mix(in srgb, var(--finish-accent, #9a5348) 22%, transparent),
-      transparent 58%
-    ),
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--finish-accent, #9a5348) 8%, #f7f4ef),
-      #f7f4ef 55%
-    );
+  background: radial-gradient(circle at 50% 46%, rgb(200 40 40 / 34%), rgb(200 40 40 / 16%) 85%);
 }
 
 .display-page.display-ward .sober-final-message {
@@ -786,17 +776,7 @@ html:has(body.display-page.display-dark) {
 }
 
 .display-page.display-dark .finish-veil {
-  background:
-    radial-gradient(
-      circle at 50% 46%,
-      color-mix(in srgb, var(--finish-accent, #b56a5c) 18%, transparent),
-      transparent 58%
-    ),
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--finish-accent, #b56a5c) 10%, #171614),
-      #171614 55%
-    );
+  background: radial-gradient(circle at 50% 46%, rgb(214 52 44 / 36%), rgb(190 40 36 / 15%) 85%);
 }
 
 .display-page.display-dark .sober-final-message {
@@ -1339,12 +1319,34 @@ html:has(body.display-page.display-dark) {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 1;
-  transition: opacity 1600ms ease 500ms;
 }
 
+/* Al terminar, el fondo rojizo y el texto palpitan suave para llamar la atención. */
 .display-page.finish-settled .finish-veil {
-  opacity: 0;
+  animation: finish-breathe 1.2s ease-in-out infinite alternate;
+}
+
+.display-page.finish-settled .sober-final-message strong {
+  animation: finish-breathe-text 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes finish-breathe {
+  to {
+    opacity: 0.3;
+  }
+}
+
+@keyframes finish-breathe-text {
+  to {
+    opacity: 0.72;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .display-page.finish-settled .finish-veil,
+  .display-page.finish-settled .sober-final-message strong {
+    animation: none;
+  }
 }
 
 .sober-final-message {

@@ -1,3 +1,4 @@
+const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
 const crypto = require("node:crypto");
@@ -32,6 +33,10 @@ const MIN_DURATION_MS = 1_000;
 const MAX_DURATION_MS = 24 * 60 * 60 * 1000;
 const PIN_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const PIN_LENGTH = 6;
+
+const DISPLAY_MANIFEST = JSON.parse(
+  fs.readFileSync(path.join(__dirname, "public", "display.webmanifest"), "utf8"),
+);
 
 const DEFAULT_BRANDING = {
   churchName: "La Iglesia de Jesucristo de los Santos de los Últimos Días",
@@ -316,7 +321,7 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
     let kicked = 0;
     for (const socket of io.sockets.sockets.values()) {
       if (socket.data.pin !== pin) continue;
-      socket.emit("server:kick", { reason });
+      socket.emit("server:kick", { reason, roomClosed: true });
       socket.leave(pin);
       socket.data.pin = null;
       socket.data.role = null;
@@ -461,6 +466,17 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
 
   app.get("/display.html", (_request, response) => {
     response.redirect(301, "/display");
+  });
+
+  // El ícono instalado en el púlpito guarda su sala: en iPhone la app del ícono
+  // no comparte datos con Safari y sin esto pediría el código.
+  app.get("/display.webmanifest", (request, response, next) => {
+    const pin = normalizePin(request.query.pin);
+    if (!pin) return next();
+    response.set("Cache-Control", "no-store");
+    response.type("application/manifest+json").send(
+      JSON.stringify({ ...DISPLAY_MANIFEST, start_url: `/display?sala=${pin}` }),
+    );
   });
 
   if (!ADMIN_ENABLED) {
@@ -628,6 +644,7 @@ function createTimerServer({ maxRooms = MAX_ROOMS } = {}) {
         failedJoinLimit.add(socket.data.ip);
         acknowledge({
           ok: false,
+          notFound: true,
           error:
             role === "display"
               ? "No hay sala con ese código. Revisa el mensaje o pide el código otra vez."

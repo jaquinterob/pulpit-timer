@@ -4,6 +4,7 @@ const {
   createTimerClient,
   displayUnitLabel,
   normalizeUnitText,
+  iconPinFromUrl,
   pinFromUrl,
   readStoredDisplayPin,
   readThemePreference,
@@ -18,6 +19,11 @@ const joinPanel = document.querySelector("#join-panel");
 const displayPanel = document.querySelector("#display-panel");
 const pinInput = document.querySelector("#pin");
 const joinError = document.querySelector("#join-error");
+const joinTitle = document.querySelector("#join-title");
+const joinLead = document.querySelector("#join-lead");
+const JOIN_TITLE = joinTitle.textContent;
+const JOIN_LEAD = joinLead.textContent;
+const manifestLink = document.querySelector('link[rel="manifest"]');
 const joinSubmit = joinForm.querySelector('button[type="submit"]');
 const timerElement = document.querySelector("#timer");
 const timerLabel = document.querySelector("#timer-label");
@@ -167,10 +173,12 @@ function updateScreenMessage(value) {
 // Evita que el dispositivo del púlpito se apague solo durante la reunión.
 // Solo existe en HTTPS o localhost; el sistema lo suelta al ocultar la página.
 let wakeLock = null;
+let waitingPin = "";
+let waitTimer = 0;
 
 async function keepScreenOn() {
   if (!navigator.wakeLock || document.hidden) return;
-  if (displayPanel.classList.contains("is-hidden")) return;
+  if (displayPanel.classList.contains("is-hidden") && !waitingPin) return;
   if (wakeLock && !wakeLock.released) return;
   try {
     wakeLock = await navigator.wakeLock.request("screen");
@@ -183,6 +191,7 @@ document.addEventListener("visibilitychange", keepScreenOn);
 document.addEventListener("pointerdown", keepScreenOn);
 
 async function showJoinPanel() {
+  stopWaiting();
   wakeLock?.release().catch(() => {});
   joinError.textContent = "";
   await client.leave();
@@ -307,8 +316,15 @@ function flashDurationChange() {
 }
 
 const client = createTimerClient({
-  async onKicked(reason) {
+  async onKicked({ reason, roomClosed }) {
+    const pin = pinInput.value;
     await showJoinPanel();
+    // Si cerraron la sala, espera a que el control la vuelva a abrir.
+    if (roomClosed) {
+      pinInput.blur();
+      waitForRoom(pin);
+      return;
+    }
     joinError.textContent = reason;
   },
   role: "display",
@@ -375,8 +391,39 @@ function updateTimerColor() {
 
 requestAnimationFrame(updateTimerColor);
 
+function stopWaiting() {
+  clearTimeout(waitTimer);
+  waitingPin = "";
+  joinTitle.textContent = JOIN_TITLE;
+  joinLead.textContent = JOIN_LEAD;
+}
+
+// La sala ya se conoce (ícono, enlace o la última usada): entra sola y, si el
+// control aún no la abre, queda esperando en vez de mostrar un error.
+async function waitForRoom(pin) {
+  waitingPin = pin;
+  pinInput.value = pin;
+  joinTitle.textContent = "Esperando al control…";
+  joinLead.textContent = `Esta pantalla se conectará sola a la sala ${pin} cuando abran el control en el otro dispositivo.`;
+  void keepScreenOn();
+
+  const result = await client.join(pin, { role: "display" });
+  if (waitingPin !== pin) {
+    // Escribieron otro código mientras tanto.
+    if (result?.ok && !joining && displayPanel.classList.contains("is-hidden")) client.leave();
+    return;
+  }
+  if (result?.ok) {
+    showRoom(result);
+    return;
+  }
+  joinError.textContent = result?.notFound ? "" : result?.error || "";
+  waitTimer = setTimeout(() => waitForRoom(pin), 5000);
+}
+
 async function enterRoom(rawPin) {
   if (joining) return;
+  stopWaiting();
   const pin = cleanPin(rawPin);
   joinError.textContent = "";
   joining = true;
@@ -397,6 +444,13 @@ async function enterRoom(rawPin) {
     return;
   }
 
+  showRoom(result);
+}
+
+function showRoom(result) {
+  stopWaiting();
+  joinError.textContent = "";
+  manifestLink.href = `/display.webmanifest?pin=${encodeURIComponent(result.pin)}`;
   pinInput.value = result.pin;
   displayRoomPin.textContent = result.pin;
   storeDisplayPin(result.pin);
@@ -408,6 +462,7 @@ async function enterRoom(rawPin) {
 }
 
 pinInput.addEventListener("input", () => {
+  if (waitingPin) stopWaiting();
   pinInput.value = cleanPin(pinInput.value);
 });
 
@@ -420,8 +475,6 @@ client.socket.on("room:error", (message) => {
   joinError.textContent = message;
 });
 
-const initialPin = pinFromUrl() || readStoredDisplayPin();
-if (initialPin) {
-  pinInput.value = initialPin;
-  enterRoom(initialPin);
-}
+// La del ícono va de última: si aquí ya cambiaron de sala, manda la más reciente.
+const initialPin = pinFromUrl() || readStoredDisplayPin() || iconPinFromUrl();
+if (initialPin) waitForRoom(initialPin);

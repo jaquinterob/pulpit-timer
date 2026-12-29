@@ -86,7 +86,7 @@
     let serverOffset = 0;
     let joined = false;
     let rejoinTimer = 0;
-    let kickReason = "";
+    let kick = {};
 
     function receiveState(nextState) {
       state = nextState;
@@ -125,7 +125,8 @@
       clientRole = nextRole;
 
       return new Promise((resolve) => {
-        socket.emit(
+        // Con límite de tiempo: si la conexión se corta a mitad, se puede reintentar.
+        socket.timeout(10_000).emit(
           "room:join",
           {
             pin,
@@ -134,7 +135,11 @@
             // Permite recrear la sala si el servidor se reinició.
             state: joined && nextRole === "control" ? state : undefined,
           },
-          (result) => {
+          (error, result) => {
+            if (error) {
+              resolve({ ok: false, error: "Sin conexión con el servidor. Intenta de nuevo." });
+              return;
+            }
             if (result?.ok) {
               pin = result.pin;
               clientRole = result.role;
@@ -181,7 +186,10 @@
       else onConnection?.(true);
     });
     socket.on("server:kick", (payload) => {
-      kickReason = String(payload?.reason || "Desconectado por el administrador.");
+      kick = {
+        reason: String(payload?.reason || "Desconectado por el administrador."),
+        roomClosed: Boolean(payload?.roomClosed),
+      };
     });
     socket.on("disconnect", (reason) => {
       clearTimeout(rejoinTimer);
@@ -190,7 +198,7 @@
       if (reason !== "io server disconnect") return;
       joined = false;
       socket.connect();
-      onKicked?.(kickReason);
+      onKicked?.(kick);
     });
     socket.on("timer:state", receiveState);
 
@@ -253,6 +261,11 @@
 
   function pinFromUrl() {
     return cleanPin(new URLSearchParams(window.location.search).get("pin"));
+  }
+
+  // Sala que quedó guardada en el ícono instalado del púlpito.
+  function iconPinFromUrl() {
+    return cleanPin(new URLSearchParams(window.location.search).get("sala"));
   }
 
   function shouldCreateFromUrl() {
@@ -412,6 +425,7 @@
     formatTime,
     getShareOrigin,
     hasSeenEntry,
+    iconPinFromUrl,
     markEntrySeen,
     normalizeUnitText,
     pinFromUrl,
